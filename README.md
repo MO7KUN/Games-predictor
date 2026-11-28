@@ -17,9 +17,9 @@ In VS Code, select the Python interpreter at `.venv/bin/python`.
 
 ## Forecast upcoming matches
 
-Run `python app.py` and open http://127.0.0.1:8000. Select a league and the next 5, 10 or 20 fixtures, then choose **Load forecasts**. The app fetches OpenFootball season JSON on each request. Coverage and update speed depend on the league. Check the latest eligible result date shown above the fixtures. A long gap means recent team form may be missing.
+Run `python app.py` and open http://127.0.0.1:8000. Select a league and the next one, two or three matchweeks, then choose **Load forecasts**. The app fetches OpenFootball season JSON on each request. Coverage and update speed depend on the league. Check the latest eligible result date shown above the fixtures. A long gap means recent team form may be missing.
 
-For the terminal, run `python predictor.py upcoming --league "La Liga" --fixtures 10`. Both interfaces use the same model. Fixtures start tomorrow to avoid ambiguous same-day kickoff times. History includes completed results through two days before today, ensuring the three-day buffer for the earliest fixture. Later fixtures in the window use the same information available today. New clubs start at 1500 Elo. Running the app requires Internet access to raw.githubusercontent.com.
+For the terminal, run `python predictor.py upcoming --league "La Liga" --matchweeks 1`. Both interfaces use the same model. Fixtures start tomorrow to avoid ambiguous same-day kickoff times. History includes completed results through two days before today, ensuring the three-day buffer for the earliest fixture. Later fixtures in the window use the same information available today. New clubs start at 1500 Elo. Running the app requires Internet access to raw.githubusercontent.com.
 
 ## Historical evaluation and replay
 
@@ -53,8 +53,10 @@ The model computes its inputs directly from historical results. Injury reports, 
 The competition selector and all fixture CLI commands also support the UEFA Champions, Europa and Conference Leagues, UEFA EURO, UEFA Nations League, FIFA World Cup, AFCON, FA Cup, Carabao Cup, Copa del Rey, Coppa Italia and Coupe de France. Example:
 
 ```bash
-python predictor.py upcoming --league "UEFA Champions League" --fixtures 20
+python predictor.py upcoming --league "UEFA Champions League" --matchweeks 2
 python predictor.py teams --league "FA Cup"
 ```
 
 Cup forecasts use the selected competition's historical data and ESPN scoreboards. The web app displays only dated fixtures with two named teams, from tomorrow onward. National competitions search published pairings up to four years ahead. An empty list means no named future pairing was found. Club cups can use the Open Matchday fixture archive if ESPN is empty or unavailable. Results are regulation-time home/draw/away probabilities; a knockout draw can lead to extra time or penalties. For a neutral fixture, home denotes the first-listed team. The latest 90 days of clearly identified regulation-time finals can supplement the archive. Clubs without recognized competition history start at the initial Elo rating. Small archives, neutral venues and changes in team names limit accuracy. The published five-league backtest does not evaluate the cup models.
+
+The web app groups scheduled matches by the published matchday or cup round. Where a feed omits that label it shows the calendar week beginning Monday. Past games pairs up to 12 recent regulation-time scores with the first forecast saved locally before match day. Older games use a labeled replay fitted only on results at least three days older. Saved predictions and refreshed scores persist in `reports/forecasts.sqlite3`.

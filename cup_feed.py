@@ -4,7 +4,7 @@ import io
 import json
 import re
 import unicodedata
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.request import Request, urlopen
 
 from competitions import CUP_CODES
@@ -31,6 +31,11 @@ def scoreboard_matches(payload):
             status = game.get("status") or event.get("status", {})
             kind = status.get("type", {}).get("name")
             match = dict(date=(game.get("date") or event["date"])[:10], team1=teams[0], team2=teams[1])
+            week = event.get("week") or {}
+            if week.get("number"):
+                match["round"] = f"Matchweek {week['number']}"
+            elif isinstance(game.get("series"), dict) and game["series"].get("title"):
+                match["round"] = game["series"]["title"]
             if kind in {"STATUS_SCHEDULED", "STATUS_TIME_TBD"}:
                 matches.append(match)
             elif kind in {"STATUS_FINAL", "STATUS_FULL_TIME"} and status.get("period") == 2:
@@ -66,13 +71,21 @@ def archive_fixtures(competition, today):
     url = f"https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/{folder}/fixtures_{code}.csv"
     with urlopen(url, timeout=10) as response:
         rows = csv.DictReader(io.StringIO(response.read().decode("utf-8-sig")))
-        return [dict(date=r["date"], team1=r["home"], team2=r["away"]) for r in rows
+        return [dict(date=r["date"], team1=r["home"], team2=r["away"], round="Matchweek "+r["gw"] if r.get("gw") else "") for r in rows
                 if r["date"] > today.isoformat() and all(
                     v.strip() and not re.search(r"\b(TBD|TBA|winner|loser)\b", v, re.I)
                     for v in (r["home"], r["away"]))]
 
 
-def fetch_cup(competition, today, end, limit=10):
+def round_label(match):
+    if match.get("round"):
+        return str(match["round"])
+    day = date.fromisoformat(match["date"])
+    monday = day - timedelta(days=day.weekday())
+    return f"Week of {monday.isoformat()}"
+
+
+def fetch_cup(competition, today, end, limit=1):
     # A finals tournament may be years away. Search successive disjoint
     # intervals, stopping as soon as enough named pairings have been found.
     start = today + timedelta(days=1)
@@ -83,9 +96,9 @@ def fetch_cup(competition, today, end, limit=10):
             if start > stop:
                 break
             matches.extend(read_scoreboard(competition, start, stop))
-            count = len({(m["date"], m["team1"], m["team2"]) for m in matches
+            count = len({round_label(m) for m in matches
                          if m["date"] > today.isoformat() and "score" not in m})
-            if count >= limit:
+            if count > limit:
                 break
             start = stop + timedelta(days=1)
     except (OSError, ValueError, KeyError):

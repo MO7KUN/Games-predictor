@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from competitions import COMPETITIONS
 from upcoming import forecast
+from match_history import recent
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -21,17 +22,17 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/":
             self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
             return
-        if url.path != "/api/forecasts":
+        if url.path not in {"/api/forecasts", "/api/history"}:
             self.send_error(404)
             return
         params = parse_qs(url.query)
         league = params.get("league", ["La Liga"])[0]
-        limit = params.get("limit", ["10"])[0]
-        if league not in COMPETITIONS or not (limit.isascii() and limit.isdigit() and len(limit) <= 2 and 1 <= int(limit) <= 60):
+        limit = params.get("matchweeks", ["1"])[0]
+        if league not in COMPETITIONS or not (limit.isascii() and limit.isdigit() and len(limit) <= 2 and 1 <= int(limit) <= 6):
             self.send_error(400)
             return
         try:
-            report = forecast(league, int(limit))
+            report = recent(league) if url.path == "/api/history" else forecast(league, int(limit))
         except (OSError, ValueError, KeyError) as exc:
             self.log_error("Forecast unavailable: %s", exc)
             self.send_body(503, "application/json", b'{"error":"Fixture feed unavailable. Please retry."}')

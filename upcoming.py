@@ -7,7 +7,7 @@ from urllib.request import urlopen
 import pandas as pd
 
 from competitions import CUP_CODES
-from cup_feed import NATIONAL, fetch_cup, team_key
+from cup_feed import NATIONAL, fetch_cup, team_key, round_label
 from predictor import build_features, estimator, load_matches
 
 CODES = {"Premier League": "en.1", "La Liga": "es.1", "Serie A": "it.1",
@@ -33,10 +33,10 @@ def fetch_season(league, year):
         raise
 
 
-def forecast(league, limit=10, today=None, fetch=fetch_season, cup_fetch=fetch_cup):
+def forecast(league, matchweeks=1, today=None, fetch=fetch_season, cup_fetch=fetch_cup):
     today = today or date.today()
-    if not 1 <= limit <= 60:
-        raise ValueError("Choose between 1 and 60 fixtures")
+    if not 1 <= matchweeks <= 6:
+        raise ValueError("Choose between 1 and 6 matchweeks")
     end = today + timedelta(days=1461 if league in NATIONAL else 366)
     start_year = today.year - int(today.month < 7)
     end_year = end.year - int(end.month < 7)
@@ -54,12 +54,12 @@ def forecast(league, limit=10, today=None, fetch=fetch_season, cup_fetch=fetch_c
         def resolve(name):
             candidates = matches_by_key.get(team_key(name), set())
             return next(iter(candidates)) if len(candidates) == 1 else name
-        batches = [cup_fetch(league, today, end, limit)]
+        batches = [cup_fetch(league, today, end, matchweeks)]
     else:
         resolve = lambda name: aliases.get(name, name)
         batches = (fetch(league, year) for year in range(start_year, end_year + 1))
     results, fixtures = [], []
-    for batch in batches:
+    for batch_index, batch in enumerate(batches):
         for match in batch:
             day = date.fromisoformat(match["date"])
             score = match.get("score")
@@ -69,25 +69,32 @@ def forecast(league, limit=10, today=None, fetch=fetch_season, cup_fetch=fetch_c
                        home_team=resolve(match["team1"]),
                        away_team=resolve(match["team2"]))
             if score is None and today < day <= end:
-                fixtures.append(row)
-            elif score is not None and row["match_date"] <= cutoff:
+                fixtures.append(dict(row, matchweek=round_label(match), season_batch=batch_index))
+            elif score is not None and day < today:
                 h, a = score
                 results.append(dict(row, target_home_goals=h, target_away_goals=a,
                                     target_result="H" if h > a else "A" if a > h else "D"))
-        if len({(f["match_date"], f["home_team"], f["away_team"]) for f in fixtures}) >= limit:
+        if len({(f["season_batch"], f["matchweek"]) for f in fixtures}) >= matchweeks:
             break
     keys = ["competition", "match_date", "home_team", "away_team"]
-    history = pd.concat([history, pd.DataFrame(results)], ignore_index=True).drop_duplicates(keys, keep="last")
+    eligible_results = [r for r in results if r["match_date"] <= cutoff]
+    history = pd.concat([history, pd.DataFrame(eligible_results)], ignore_index=True).drop_duplicates(keys, keep="last")
     history = history.sort_values("match_date").reset_index(drop=True)
     latest = history.loc[history.competition == league, "match_date"].max()
     output = {"league": league, "latest_result": latest.date().isoformat(), "fixtures": []}
+    from match_history import record
     if not fixtures:
+        record(output, results)
         return output
-    future = pd.DataFrame(fixtures).drop_duplicates(keys).sort_values(keys).head(limit)
+    future = pd.DataFrame(fixtures).drop_duplicates(keys).sort_values(keys)
+    groups = ["season_batch", "matchweek"]
+    chosen = future[groups].drop_duplicates().head(matchweeks)
+    future = future.merge(chosen, on=groups).sort_values(keys)
     features = build_features(pd.concat([history, future], ignore_index=True))
     model = estimator(True).fit(features.iloc[:len(history)], history.target_result)
     probabilities = model.predict_proba(features.iloc[len(history):])
     for match, probabilities_row in zip(future.itertuples(), probabilities):
-        output["fixtures"].append(dict(date=match.match_date.date().isoformat(), home=match.home_team,
+        output["fixtures"].append(dict(matchweek=match.matchweek, date=match.match_date.date().isoformat(), home=match.home_team,
             away=match.away_team, probabilities=dict(zip(model.classes_, probabilities_row))))
+    record(output, results)
     return output
