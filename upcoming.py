@@ -6,6 +6,8 @@ from urllib.request import urlopen
 
 import pandas as pd
 
+from competitions import CUP_CODES
+from cup_feed import fetch_cup, team_key
 from predictor import build_features, estimator, load_matches
 
 CODES = {"Premier League": "en.1", "La Liga": "es.1", "Serie A": "it.1",
@@ -31,25 +33,39 @@ def fetch_season(league, year):
         raise
 
 
-def forecast(league, days=14, today=None, fetch=fetch_season):
+def forecast(league, days=14, today=None, fetch=fetch_season, cup_fetch=fetch_cup):
     today = today or date.today()
     end = today + timedelta(days=days)
     start_year = today.year - int(today.month < 7)
     end_year = end.year - int(end.month < 7)
     cutoff = pd.Timestamp(today - timedelta(days=2))
-    history = load_matches()
+    cup = league in CUP_CODES
+    history = load_matches([league]) if cup else load_matches()
     history = history[history.match_date <= cutoff].copy()
     aliases = SPANISH_NAMES if league == "La Liga" else {}
+    if cup:
+        # Map a provider spelling only when its normalized name is unambiguous.
+        names = set(history.home_team) | set(history.away_team)
+        matches_by_key = {}
+        for name in names:
+            matches_by_key.setdefault(team_key(name), set()).add(name)
+        def resolve(name):
+            candidates = matches_by_key.get(team_key(name), set())
+            return next(iter(candidates)) if len(candidates) == 1 else name
+        batches = [cup_fetch(league, today, end)]
+    else:
+        resolve = lambda name: aliases.get(name, name)
+        batches = (fetch(league, year) for year in range(start_year, end_year + 1))
     results, fixtures = [], []
-    for year in range(start_year, end_year + 1):
-        for match in fetch(league, year):
+    for batch in batches:
+        for match in batch:
             day = date.fromisoformat(match["date"])
             score = match.get("score")
             if isinstance(score, dict):
                 score = score.get("ft")
             row = dict(competition=league, match_date=pd.Timestamp(day),
-                       home_team=aliases.get(match["team1"], match["team1"]),
-                       away_team=aliases.get(match["team2"], match["team2"]))
+                       home_team=resolve(match["team1"]),
+                       away_team=resolve(match["team2"]))
             if score is None and today < day <= end:
                 fixtures.append(row)
             elif score is not None and row["match_date"] <= cutoff:

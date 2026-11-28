@@ -47,3 +47,14 @@ Each league has a separate team history. Features include the last five eligible
 Match results are derived from [OpenFootball](https://github.com/openfootball), including the football.json, national cup, European club, and international tournament archives. Selected observed stadium, referee, previous lineup and discipline data derive from [StatsBomb Open Data](https://github.com/statsbomb/open-data). Please credit StatsBomb when using those fields and consult the upstream usage terms. Coverage varies by season and competition. Home in neutral fixtures means the designated first side.
 
 The model computes its inputs directly from historical results. Injury reports, weather forecasts, confirmed suspensions and live fixture updates would require additional timestamped sources. The historical club labels follow the CSVs, so a spelling change can split a team's history.
+
+## Cups and international tournaments
+
+The competition selector and all fixture CLI commands also support the UEFA Champions, Europa and Conference Leagues, UEFA EURO, FIFA World Cup, AFCON, FA Cup, Carabao Cup, Copa del Rey, Coppa Italia and Coupe de France. Example:
+
+```bash
+python predictor.py upcoming --league "UEFA Champions League" --days 30
+python predictor.py teams --league "FA Cup"
+```
+
+Cup forecasts use the selected competition's historical data and ESPN scoreboards. The web app displays only dated fixtures with two named teams, from tomorrow onward. Outside a tournament window the list can be empty. Results are regulation-time home/draw/away probabilities; a knockout draw can lead to extra time or penalties. For a neutral fixture, home denotes the first-listed team. The latest 90 days of clearly identified regulation-time finals can supplement the archive. Clubs without recognized competition history start at the initial Elo rating. Small archives, neutral venues and changes in team names limit accuracy. The published five-league backtest does not evaluate the cup models.

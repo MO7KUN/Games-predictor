@@ -13,20 +13,20 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 ROOT = Path(__file__).resolve().parent
-LEAGUES = ["Bundesliga", "La Liga", "Ligue 1", "Premier League", "Serie A"]
+from competitions import COMPETITIONS, LEAGUES
 CLASSES = ["A", "D", "H"]
 SIDES = ["home", "away"]
 STATS = ["scored", "conceded", "points", "previous_games", "gap_days"]
 NUMERIC = [f"{side}_{stat}" for side in SIDES for stat in STATS]
 
 
-def load_matches():
+def load_matches(competitions=LEAGUES):
     columns = ["competition", "match_date", "home_team", "away_team",
                "target_home_goals", "target_away_goals", "target_result"]
     files = ["la_liga_matches.csv", "football_matches_16_competitions.csv"]
     games = pd.concat([pd.read_csv(ROOT / "data" / f, usecols=columns,
                                    parse_dates=["match_date"]) for f in files])
-    games = games[games.competition.isin(LEAGUES)].sort_values("match_date")
+    games = games[games.competition.isin(competitions)].sort_values("match_date")
     if games.duplicated(columns[:4]).any() or games[columns].isna().any().any():
         raise ValueError("Missing or duplicate league fixtures")
     return games.reset_index(drop=True)
@@ -107,12 +107,12 @@ def main():
     commands.add_parser("backtest")
     for command in ["teams", "predict"]:
         sub = commands.add_parser(command)
-        sub.add_argument("--league", choices=LEAGUES, required=True)
+        sub.add_argument("--league", choices=COMPETITIONS, required=True)
         if command == "predict":
             for field in ["home", "away", "date"]:
                 sub.add_argument("--" + field, required=True)
     upcoming = commands.add_parser("upcoming", help="Forecast scheduled fixtures")
-    upcoming.add_argument("--league", choices=LEAGUES, default="La Liga")
+    upcoming.add_argument("--league", choices=COMPETITIONS, default="La Liga")
     upcoming.add_argument("--days", type=int, choices=range(1, 61), metavar="1-60", default=14)
     args = parser.parse_args()
     if args.command == "upcoming":
@@ -129,7 +129,7 @@ def main():
         if not report["fixtures"]:
             print("No scheduled fixtures in this window.")
         return
-    games = load_matches()
+    games = load_matches(LEAGUES if args.command == "backtest" or args.league in LEAGUES else [args.league])
     if args.command == "backtest":
         backtest(games)
         return

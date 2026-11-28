@@ -4,7 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from upcoming import CODES, forecast
+from competitions import COMPETITIONS
+from upcoming import forecast
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
         params = parse_qs(url.query)
         league = params.get("league", ["La Liga"])[0]
         window = params.get("days", ["14"])[0]
-        if league not in CODES or window not in {"7", "14", "30"}:
+        if league not in COMPETITIONS or window not in {"7", "14", "30"}:
             self.send_error(400)
             return
         try:
