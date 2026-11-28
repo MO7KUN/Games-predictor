@@ -1,9 +1,11 @@
 """Convert ESPN soccer scoreboards into fixtures and regulation-time results."""
+import csv
+import io
 import json
 import re
 import unicodedata
 from datetime import timedelta
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from competitions import CUP_CODES
 
@@ -26,10 +28,10 @@ def scoreboard_matches(payload):
             teams = [sides[k]["team"].get("displayName", "") for k in ("home", "away")]
             if any(not t or re.search(r"\b(TBD|TBA|winner of|loser of)\b", t, re.I) for t in teams):
                 continue
-            status = game.get("status") or event["status"]
-            kind = status["type"]["name"]
-            match = dict(date=game["date"][:10], team1=teams[0], team2=teams[1])
-            if kind == "STATUS_SCHEDULED":
+            status = game.get("status") or event.get("status", {})
+            kind = status.get("type", {}).get("name")
+            match = dict(date=(game.get("date") or event["date"])[:10], team1=teams[0], team2=teams[1])
+            if kind in {"STATUS_SCHEDULED", "STATUS_TIME_TBD"}:
                 matches.append(match)
             elif kind in {"STATUS_FINAL", "STATUS_FULL_TIME"} and status.get("period") == 2:
                 scores = [str(sides[k].get("score", "")) for k in ("home", "away")]
@@ -39,15 +41,61 @@ def scoreboard_matches(payload):
     return matches
 
 
-def fetch_cup(competition, today, end):
-    # Keep responses below the scoreboard's event limit, including early cup rounds.
-    start = today - timedelta(days=90)
+CLUB_ARCHIVES = {
+    "UEFA Champions League": "UEFA_1_champions-league",
+    "UEFA Europa League": "UEFA_1_europa-league",
+    "UEFA Conference League": "UEFA_1_conference-league",
+    "Carabao Cup": "ENG_CUP_efl-cup", "FA Cup": "ENG_CUP_fa-cup",
+    "Copa del Rey": "ESP_CUP_copa-del-rey", "Coppa Italia": "ITA_CUP_coppa-italia",
+}
+NATIONAL = {"AFCON", "UEFA EURO", "FIFA World Cup", "UEFA Nations League"}
+
+
+def read_scoreboard(competition, start, stop):
+    url = (f"https://site.api.espn.com/apis/site/v2/sports/soccer/{CUP_CODES[competition]}/scoreboard"
+           f"?dates={start:%Y%m%d}-{stop:%Y%m%d}&limit=1000")
+    req = Request(url, headers={"Accept": "application/json", "User-Agent": "Games-predictor/1.0"})
+    with urlopen(req, timeout=10) as response:
+        return scoreboard_matches(json.load(response))
+
+
+def archive_fixtures(competition, today):
+    year = today.year - int(today.month < 7)
+    code = f"{year % 100:02}{(year + 1) % 100:02}"
+    folder = CLUB_ARCHIVES[competition]
+    url = f"https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/{folder}/fixtures_{code}.csv"
+    with urlopen(url, timeout=10) as response:
+        rows = csv.DictReader(io.StringIO(response.read().decode("utf-8-sig")))
+        return [dict(date=r["date"], team1=r["home"], team2=r["away"]) for r in rows
+                if r["date"] > today.isoformat() and all(
+                    v.strip() and not re.search(r"\b(TBD|TBA|winner|loser)\b", v, re.I)
+                    for v in (r["home"], r["away"]))]
+
+
+def fetch_cup(competition, today, end, limit=10):
+    # A finals tournament may be years away. Search successive disjoint
+    # intervals, stopping as soon as enough named pairings have been found.
+    start = today + timedelta(days=1)
     matches = []
-    while start <= end:
-        stop = min(start + timedelta(days=13), end)
-        url = (f"https://site.api.espn.com/apis/site/v2/sports/soccer/{CUP_CODES[competition]}/scoreboard"
-               f"?dates={start:%Y%m%d}-{stop:%Y%m%d}&limit=1000")
-        with urlopen(url, timeout=15) as response:
-            matches.extend(scoreboard_matches(json.load(response)))
-        start = stop + timedelta(days=1)
+    try:
+        for span in (45, 180, 365, 1000):
+            stop = min(end, start + timedelta(days=span-1))
+            if start > stop:
+                break
+            matches.extend(read_scoreboard(competition, start, stop))
+            count = len({(m["date"], m["team1"], m["team2"]) for m in matches
+                         if m["date"] > today.isoformat() and "score" not in m})
+            if count >= limit:
+                break
+            start = stop + timedelta(days=1)
+    except (OSError, ValueError, KeyError):
+        if not matches and competition not in CLUB_ARCHIVES:
+            raise
+    if not matches and competition in CLUB_ARCHIVES:
+        matches = archive_fixtures(competition, today)
+    if matches:
+        try:
+            matches.extend(read_scoreboard(competition, today-timedelta(days=90), today))
+        except (OSError, ValueError, KeyError):
+            pass  # A results-feed outage still permits forecasts from the archived history.
     return matches

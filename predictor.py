@@ -113,12 +113,12 @@ def main():
                 sub.add_argument("--" + field, required=True)
     upcoming = commands.add_parser("upcoming", help="Forecast scheduled fixtures")
     upcoming.add_argument("--league", choices=COMPETITIONS, default="La Liga")
-    upcoming.add_argument("--days", type=int, choices=range(1, 61), metavar="1-60", default=14)
+    upcoming.add_argument("--fixtures", type=int, choices=range(1, 61), metavar="1-60", default=10)
     args = parser.parse_args()
     if args.command == "upcoming":
         from upcoming import forecast
         try:
-            report = forecast(args.league, args.days)
+            report = forecast(args.league, args.fixtures)
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(1, f"Could not load the fixture feed: {exc}\n")
         print("Latest eligible result:", report["latest_result"])
@@ -127,7 +127,7 @@ def main():
             print(f"{fixture['date']}  {fixture['home']} vs {fixture['away']}  "
                   f"Home {p['H']:.1%}  Draw {p['D']:.1%}  Away {p['A']:.1%}")
         if not report["fixtures"]:
-            print("No scheduled fixtures in this window.")
+            print("No upcoming fixtures with two named teams were found in the published schedule.")
         return
     games = load_matches(LEAGUES if args.command == "backtest" or args.league in LEAGUES else [args.league])
     if args.command == "backtest":

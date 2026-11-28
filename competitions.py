@@ -4,6 +4,7 @@ CUP_CODES = {
     "UEFA Champions League": "uefa.champions",
     "UEFA Europa League": "uefa.europa",
     "UEFA Conference League": "uefa.europa.conf",
+    "UEFA Nations League": "uefa.nations",
     "UEFA EURO": "uefa.euro",
     "FIFA World Cup": "fifa.world",
     "AFCON": "caf.nations",

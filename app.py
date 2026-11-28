@@ -26,12 +26,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         params = parse_qs(url.query)
         league = params.get("league", ["La Liga"])[0]
-        window = params.get("days", ["14"])[0]
-        if league not in COMPETITIONS or window not in {"7", "14", "30"}:
+        limit = params.get("limit", ["10"])[0]
+        if league not in COMPETITIONS or not (limit.isascii() and limit.isdigit() and len(limit) <= 2 and 1 <= int(limit) <= 60):
             self.send_error(400)
             return
         try:
-            report = forecast(league, int(window))
+            report = forecast(league, int(limit))
         except (OSError, ValueError, KeyError) as exc:
             self.log_error("Forecast unavailable: %s", exc)
             self.send_body(503, "application/json", b'{"error":"Fixture feed unavailable. Please retry."}')

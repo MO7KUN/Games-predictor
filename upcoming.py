@@ -7,7 +7,7 @@ from urllib.request import urlopen
 import pandas as pd
 
 from competitions import CUP_CODES
-from cup_feed import fetch_cup, team_key
+from cup_feed import NATIONAL, fetch_cup, team_key
 from predictor import build_features, estimator, load_matches
 
 CODES = {"Premier League": "en.1", "La Liga": "es.1", "Serie A": "it.1",
@@ -33,9 +33,11 @@ def fetch_season(league, year):
         raise
 
 
-def forecast(league, days=14, today=None, fetch=fetch_season, cup_fetch=fetch_cup):
+def forecast(league, limit=10, today=None, fetch=fetch_season, cup_fetch=fetch_cup):
     today = today or date.today()
-    end = today + timedelta(days=days)
+    if not 1 <= limit <= 60:
+        raise ValueError("Choose between 1 and 60 fixtures")
+    end = today + timedelta(days=1461 if league in NATIONAL else 366)
     start_year = today.year - int(today.month < 7)
     end_year = end.year - int(end.month < 7)
     cutoff = pd.Timestamp(today - timedelta(days=2))
@@ -52,7 +54,7 @@ def forecast(league, days=14, today=None, fetch=fetch_season, cup_fetch=fetch_cu
         def resolve(name):
             candidates = matches_by_key.get(team_key(name), set())
             return next(iter(candidates)) if len(candidates) == 1 else name
-        batches = [cup_fetch(league, today, end)]
+        batches = [cup_fetch(league, today, end, limit)]
     else:
         resolve = lambda name: aliases.get(name, name)
         batches = (fetch(league, year) for year in range(start_year, end_year + 1))
@@ -72,6 +74,8 @@ def forecast(league, days=14, today=None, fetch=fetch_season, cup_fetch=fetch_cu
                 h, a = score
                 results.append(dict(row, target_home_goals=h, target_away_goals=a,
                                     target_result="H" if h > a else "A" if a > h else "D"))
+        if len({(f["match_date"], f["home_team"], f["away_team"]) for f in fixtures}) >= limit:
+            break
     keys = ["competition", "match_date", "home_team", "away_team"]
     history = pd.concat([history, pd.DataFrame(results)], ignore_index=True).drop_duplicates(keys, keep="last")
     history = history.sort_values("match_date").reset_index(drop=True)
@@ -79,7 +83,7 @@ def forecast(league, days=14, today=None, fetch=fetch_season, cup_fetch=fetch_cu
     output = {"league": league, "latest_result": latest.date().isoformat(), "fixtures": []}
     if not fixtures:
         return output
-    future = pd.DataFrame(fixtures).drop_duplicates(keys).sort_values(keys)
+    future = pd.DataFrame(fixtures).drop_duplicates(keys).sort_values(keys).head(limit)
     features = build_features(pd.concat([history, future], ignore_index=True))
     model = estimator(True).fit(features.iloc[:len(history)], history.target_result)
     probabilities = model.predict_proba(features.iloc[len(history):])
