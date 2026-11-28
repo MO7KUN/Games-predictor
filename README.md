@@ -15,7 +15,13 @@ code .
 
 In VS Code, select the Python interpreter at `.venv/bin/python`.
 
-## Run
+## Forecast upcoming matches
+
+Run `python app.py` and open http://127.0.0.1:8000. Select a league and a 7, 14 or 30 day window, then choose **Load forecasts**. The app fetches OpenFootball season JSON on each request. Coverage and update speed depend on the league. Check the latest eligible result date shown above the fixtures. A long gap means recent team form may be missing.
+
+For the terminal, run `python predictor.py upcoming --league "La Liga" --days 14`. Both interfaces use the same model. Fixtures start tomorrow to avoid ambiguous same-day kickoff times. History includes completed results through two days before today, ensuring the three-day buffer for the earliest fixture. Later fixtures in the window use the same information available today. New clubs start at 1500 Elo. Running the app requires Internet access to raw.githubusercontent.com.
+
+## Historical evaluation and replay
 
 ```bash
 python predictor.py backtest
