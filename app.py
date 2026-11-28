@@ -1,0 +1,43 @@
+"""Local web application. Run python app.py and open the printed URL."""
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from upcoming import CODES, forecast
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send_body(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/":
+            self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
+            return
+        if url.path != "/api/forecasts":
+            self.send_error(404)
+            return
+        params = parse_qs(url.query)
+        league = params.get("league", ["La Liga"])[0]
+        window = params.get("days", ["14"])[0]
+        if league not in CODES or window not in {"7", "14", "30"}:
+            self.send_error(400)
+            return
+        try:
+            report = forecast(league, int(window))
+        except (OSError, ValueError, KeyError) as exc:
+            self.log_error("Forecast unavailable: %s", exc)
+            self.send_body(503, "application/json", b'{"error":"Fixture feed unavailable. Please retry."}')
+            return
+        self.send_body(200, "application/json", json.dumps(report).encode())
+
+
+if __name__ == "__main__":
+    print("Open http://127.0.0.1:8000 in your browser.", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
