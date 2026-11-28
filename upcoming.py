@@ -1,0 +1,73 @@
+"""Upcoming domestic league forecasts from OpenFootball's season feed."""
+import json
+from datetime import date, timedelta
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+import pandas as pd
+
+from predictor import build_features, estimator, load_matches
+
+CODES = {"Premier League": "en.1", "La Liga": "es.1", "Serie A": "it.1",
+         "Bundesliga": "de.1", "Ligue 1": "fr.1"}
+SPANISH_NAMES = {
+    "Deportivo Alavés": "CD Alavés", "RCD Espanyol de Barcelona": "Espanyol Barcelona",
+    "Club Atlético de Madrid": "Atlético Madrid", "Rayo Vallecano de Madrid": "Rayo Vallecano",
+    "Real Betis Balompié": "Real Betis", "Real Madrid CF": "Real Madrid",
+    "RC Celta de Vigo": "RC Celta", "Real Sociedad de Fútbol": "Real Sociedad",
+    "Real Valladolid CF": "Real Valladolid", "RC Deportivo La Coruña": "Deportivo La Coruña",
+}
+
+
+def fetch_season(league, year):
+    season = f"{year}-{str(year + 1)[-2:]}"
+    url = f"https://raw.githubusercontent.com/openfootball/football.json/master/{season}/{CODES[league]}.json"
+    try:
+        with urlopen(url, timeout=15) as response:
+            return json.load(response)["matches"]
+    except HTTPError as exc:
+        if exc.code == 404:
+            return []
+        raise
+
+
+def forecast(league, days=14, today=None, fetch=fetch_season):
+    today = today or date.today()
+    end = today + timedelta(days=days)
+    start_year = today.year - int(today.month < 7)
+    end_year = end.year - int(end.month < 7)
+    cutoff = pd.Timestamp(today - timedelta(days=2))
+    history = load_matches()
+    history = history[history.match_date <= cutoff].copy()
+    aliases = SPANISH_NAMES if league == "La Liga" else {}
+    results, fixtures = [], []
+    for year in range(start_year, end_year + 1):
+        for match in fetch(league, year):
+            day = date.fromisoformat(match["date"])
+            score = match.get("score")
+            if isinstance(score, dict):
+                score = score.get("ft")
+            row = dict(competition=league, match_date=pd.Timestamp(day),
+                       home_team=aliases.get(match["team1"], match["team1"]),
+                       away_team=aliases.get(match["team2"], match["team2"]))
+            if score is None and today < day <= end:
+                fixtures.append(row)
+            elif score is not None and row["match_date"] <= cutoff:
+                h, a = score
+                results.append(dict(row, target_home_goals=h, target_away_goals=a,
+                                    target_result="H" if h > a else "A" if a > h else "D"))
+    keys = ["competition", "match_date", "home_team", "away_team"]
+    history = pd.concat([history, pd.DataFrame(results)], ignore_index=True).drop_duplicates(keys, keep="last")
+    history = history.sort_values("match_date").reset_index(drop=True)
+    latest = history.loc[history.competition == league, "match_date"].max()
+    output = {"league": league, "latest_result": latest.date().isoformat(), "fixtures": []}
+    if not fixtures:
+        return output
+    future = pd.DataFrame(fixtures).drop_duplicates(keys).sort_values(keys)
+    features = build_features(pd.concat([history, future], ignore_index=True))
+    model = estimator(True).fit(features.iloc[:len(history)], history.target_result)
+    probabilities = model.predict_proba(features.iloc[len(history):])
+    for match, probabilities_row in zip(future.itertuples(), probabilities):
+        output["fixtures"].append(dict(date=match.match_date.date().isoformat(), home=match.home_team,
+            away=match.away_team, probabilities=dict(zip(model.classes_, probabilities_row))))
+    return output
