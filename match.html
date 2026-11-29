@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Match details · Games predictor</title>
+<style>
+:root{color-scheme:light;--ink:#173932;--muted:#53675e;--line:#c9d2c7;--paper:#f5f5ed}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 "DM Sans",Arial,sans-serif}header{background:var(--ink);color:white;padding:1rem max(5vw,calc((100vw - 960px)/2));font-weight:bold}main{max-width:1010px;margin:auto;padding:1.7rem 1.5rem 5rem}a{color:#245b49;text-underline-offset:3px}h1{font:normal clamp(2rem,6vw,4rem)/1.08 Georgia,serif;margin:.35rem 0 .8rem}h2{font:normal 1.85rem Georgia,serif;margin:0 0 1rem}h3{font-size:1.05rem;margin:.3rem 0}p{margin:.5rem 0}.context,.muted,small{color:var(--muted)}.context{margin:1.7rem 0 .6rem}#score{font-size:1.5rem;font-weight:bold}.forecast{background:var(--ink);color:white;padding:1.25rem 1.5rem;border-radius:8px;margin:1.3rem 0}.forecast h2{margin:0 0 .6rem;font-size:1.5rem}.forecast small{color:#c2d8cc}.probs{display:flex;flex-wrap:wrap;gap:.45rem 1.5rem;margin:.4rem 0}.probs span{font-variant-numeric:tabular-nums}section.block{padding:1.45rem 0;border-bottom:1px solid var(--line)}.teams,.coverage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem 2rem}.teams>div+div{border-left:1px solid var(--line);padding-left:1.5rem}.label{color:#385747;font-weight:bold;font-size:.92rem;margin:.8rem 0 .2rem}.tag{display:inline-block;font:600 .82rem Arial,sans-serif;padding:.25rem .5rem;background:#dceadc;border-radius:4px}.tag.pred{background:#f1e4bd;color:#624b14}ul,ol{padding-left:1.35rem;margin:.4rem 0 1rem}td,th{padding:.55rem .5rem;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th{font-size:.9rem}.sources li{margin:.5rem 0}#match-note{font-size:.9rem}a:focus-visible{outline:3px solid #bc7620} [hidden]{display:none!important}
+@media(max-width:580px){main{padding:1.2rem 1rem 3rem}.teams,.coverage{grid-template-columns:1fr}.teams>div+div{border:0;border-top:1px solid var(--line);padding:.8rem 0 0}h2{font-size:1.55rem}}
+</style></head><body><header>Games predictor</header><main>
+<a id="back" href="/">All games in this round</a>
+<p class="context" id="round"></p><h1 id="title">Match details</h1>
+<p id="score"></p><p id="when"></p><p id="venue"></p>
+<section class="forecast"><h2>Pre-match prediction</h2><div id="forecast" role="status">Loading forecast…</div></section>
+<p id="match-note" role="status">Loading match details…</p>
+<div id="details"></div><section class="block"><h2>Match coverage</h2><div class="coverage" id="media"></div></section>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search), names={home:q.get('home'),away:q.get('away')};
+const round=new URLSearchParams(['league','season','week'].map(k=>[k,q.get(k)||'']));
+const sides=['home','away']; let fixture={}, detail={}, coverage={};
+function node(tag,text,cls){const elem=document.createElement(tag);if(text!==undefined)elem.textContent=text;if(cls)elem.className=cls;return elem}
+function block(title){const section=node('section',undefined,'block');section.append(node('h2',title));return section}
+function renderForecast(){
+ const box=$('forecast');box.replaceChildren();
+ const p=fixture.probabilities;
+ if(!p){box.textContent='Forecast unavailable for this fixture.';return}
+ const opts=[['H',names.home],['D','Draw'],['A',names.away]];
+ const pick=opts.reduce((best,item)=>p[item[0]]>p[best[0]]?item:best);
+ box.append(node('strong',pick[1]));const values=node('div',undefined,'probs');
+ for(const [k,label] of opts)values.append(node('span',label+' '+Math.round(100*p[k])+'%'));
+ box.append(values);
+ if(fixture.issued)box.append(node('small','Saved '+fixture.issued.slice(0,10)+' UTC'));
+ else if(fixture.score)box.append(node('small','Reconstructed pre-match forecast'));
+}
+function listOrNote(items,empty){if(!items?.length)return node('p',empty,'muted');
+ const list=node('ul');for(const item of items)list.append(node('li',item));return list}
+function header(){
+ const final=detail.score||fixture.score;
+ const status=detail.status||(final?'Finished':q.get('date')<new Date().toISOString().slice(0,10)?'Result unavailable':'Scheduled');
+ $('score').textContent=final?(detail.score?'Final score':'Regulation score')+' · '+final.join(' – ')+' · '+status:status;
+ if(detail.shootout&&Array.isArray(detail.shootout))$('score').append(document.createTextNode(' · Penalties '+detail.shootout.join(' – ')+(detail.shootout_winner?' · '+detail.shootout_winner+' win on penalties':'')));
+ const date=detail.kickoff||fixture.kickoff;
+ if(date&&/(Z|[+-]\d\d:\d\d)$/i.test(date)&&!isNaN(Date.parse(date))){
+  $('when').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(date));
+ }else $('when').textContent=q.get('date')+' · Kickoff time unavailable';
+ $('venue').textContent='Stadium · '+(detail.stadium||fixture.stadium||'Unavailable')+(detail.location?' · '+detail.location:'');
+}
+function renderDetails(){
+ header();const target=$('details');target.replaceChildren();
+ const squad=block('Matchday squads and starting XIs'),teams=node('div',undefined,'teams');
+ for(const side of sides){
+  const col=node('div');col.append(node('h3',names[side]));
+  for(const [key,label] of [['squads','Matchday squad'],['lineups','Starting XI']]){
+   col.append(node('p',label,'label'));
+   const actual=detail[key]?.[side],expected=detail['predicted_'+key]?.[side],known=actual?.length>0;
+   if(known||expected?.length){col.append(node('span',known?'Confirmed':'Predicted · unconfirmed',known?'tag':'tag pred'))}
+   if(!known&&expected?.length&&key==='lineups'&&expected.length<11)col.append(node('small',' · '+expected.length+' of 11 players projected'));
+   col.append(listOrNote(known?actual:expected,'Unavailable · insufficient team-sheet data.'));
+  }
+  for(const [key,label] of [['injuries','Injured'],['suspensions','Suspended']]){
+   col.append(node('p',label,'label'),listOrNote(detail[key]?.[side],'No confirmed report available.'));
+  } teams.append(col);
+ }
+ squad.append(teams);target.append(squad);
+ const ref=block('Referee');ref.append(node('strong',detail.referee||'Appointment unavailable'));
+ const c=detail.referee_cards;
+ ref.append(node('p',c?'Yellow cards per game · '+Number(c.yellow).toFixed(2)+'   |   Red cards per game · '+Number(c.red).toFixed(2):'Yellow and red cards per game · unavailable'));
+ if(c)ref.append(node('small',c.games+' completed matches · '+c.source));target.append(ref);
+ if(detail.score||fixture.score||detail.goals?.length||detail.statistics?.length||detail.ratings?.home?.length||detail.ratings?.away?.length){
+  const goals=block('Goals and assists'), events=detail.goals||[];
+  if(events.length){const list=node('ol');for(const g of events){
+   const item=node('li');item.append(node('strong',[g.minute,g.scorer||'Scorer unavailable'].filter(Boolean).join(' · ')),document.createTextNode(' · '+(names[g.team]||g.team||'Team unavailable')+(g.assist?' · Assist by '+g.assist:' · No assist recorded')));
+   list.append(item)}goals.append(list);
+  }else goals.append(node('p',(detail.score||fixture.score)?.every(n=>n===0)?'No goals scored.':'Scorer and assist data unavailable.','muted'));
+  target.append(goals);
+  const stats=block('Match statistics');
+  if(detail.statistics?.length){const table=node('table'),head=table.createTHead().insertRow();
+   for(const label of ['Statistic',names.home,names.away])head.append(node('th',label));
+   const body=table.createTBody();for(const r of detail.statistics){const row=body.insertRow();for(const v of [r.name,r.home,r.away])row.append(node('td',v??'—'))}
+   stats.append(table)}else stats.append(node('p','Match statistics unavailable.','muted'));target.append(stats);
+  const ratings=block('Player ratings'),grid=node('div',undefined,'teams');
+  for(const side of sides){const col=node('div');col.append(node('h3',names[side]),listOrNote(detail.ratings?.[side]?.map(r=>r.name+' · '+r.rating+'/10'+(r.source==='Estimated'?' · Estimated':'')),'Player ratings unavailable.'));grid.append(col)}ratings.append(grid);if(detail.rating_method)ratings.append(node('small',detail.rating_method));target.append(ratings);
+ }
+}
+function external(label,url){try{const parsed=new URL(url);if(!['https:','http:'].includes(parsed.protocol))return null;
+ const a=node('a',label);a.href=parsed.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}}
+function renderMedia(){
+ const box=$('media');box.replaceChildren();
+ for(const [key,title,search] of [['articles','Articles','news_search'],['social','Social posts','social_search']]){
+  const col=node('div');col.append(node('h3',title));const list=node('ul',undefined,'sources'),seen=new Set();
+  for(const item of [...(detail[key]||[]),...(coverage[key]||[])]){if(seen.has(item.url))continue;
+   const a=external(item.title,item.url);if(a){seen.add(item.url);const li=node('li');li.append(a);if(item.by)li.append(node('small',' · @'+item.by));list.append(li)}}
+  col.append(list.children.length?list:node('p',coverage.loaded?'No matching coverage available.':'Loading coverage…','muted'));
+  if(coverage[search]){const a=external(key==='articles'?'Search news for this match':'Search Bluesky for this match',coverage[search]);if(a)col.append(a)}box.append(col);
+ }
+}
+async function get(path,params){const res=await fetch(path+'?'+params);if(!res.ok)throw Error();return res.json()}
+async function start(){
+ $('back').href='/?'+round;$('round').textContent=[...round.values()].join(' · ');
+ $('title').textContent=names.home+' vs '+names.away;document.title=$('title').textContent+' · Games predictor';
+ header();renderMedia();
+ try{const saved=JSON.parse(sessionStorage.getItem('selectedFixture'));if(saved?.query===q.toString()&&Date.now()-saved.at<300000){fixture=saved.fixture;renderForecast();header()}}catch{}
+ const base=get('/api/gameweeks',round).then(data=>{
+  const found=data.matches?.find(f=>f.home===names.home&&f.away===names.away&&f.date===q.get('date'));
+  if(!found&&!fixture.home)throw Error();if(found)fixture=found;renderForecast();renderDetails()
+ }).catch(()=>{if(!fixture.home)$('forecast').textContent='Forecast unavailable for this fixture.'});
+ const enriched=get('/api/match',q).then(data=>{detail=data;renderDetails();renderMedia();$('match-note').textContent=''}).catch(()=>{
+  renderDetails();$('match-note').textContent='The match data feed is unavailable.'});
+ const mentions=get('/api/media',q).then(data=>{coverage=data}).catch(()=>{}).finally(()=>{coverage.loaded=true;renderMedia()});
+ await Promise.all([base,enriched,mentions]);
+}
+if(names.home&&names.away&&q.get('date')&&q.get('week'))start();else{document.querySelector('main').replaceChildren(node('h1','Fixture unavailable'),Object.assign(node('a','Browse gameweeks'),{href:'/'}))}
+</script></body></html>

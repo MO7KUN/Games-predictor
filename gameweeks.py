@@ -65,6 +65,7 @@ def gameweeks(league, season=None, week=None):
     aliases = SPANISH_NAMES if league=="La Liga" else {}
     results=[]
     selected_feed=[]
+    metadata = {}
     for m in live:
         d = date.fromisoformat(m["date"])
         if league not in LEAGUES and edition(league,d)!=season:
@@ -80,6 +81,7 @@ def gameweeks(league, season=None, week=None):
             continue
         label=round_label(m)
         games[key]=(label,score)
+        metadata[key] = {k: m[k] for k in ("kickoff", "stadium") if m.get(k)}
         selected_feed.append(m)
         if score is not None and d<today:
             results.append(dict(match_date=pd.Timestamp(d),home_team=h,away_team=a,target_home_goals=score[0],target_away_goals=score[1]))
@@ -102,4 +104,16 @@ def gameweeks(league, season=None, week=None):
             for k in keys:
                 if (k[0],team_key(k[1]),team_key(k[2]))==identity:
                     rows[k]=r
-    return {"notice":notice,"matches":[rows.get(k,dict(date=k[0],home=k[1],away=k[2],score=games[k][1],probabilities=None)) for k in keys]}
+    with connect() as con:
+        saved = {(d, h, a): (issued, {"H": ph, "D": pd_, "A": pa})
+                 for d, h, a, issued, ph, pd_, pa in con.execute(
+                     "SELECT day,home,away,issued,h,d,a FROM forecasts WHERE league=?", (league,))}
+    matches = []
+    for key in keys:
+        row = rows.get(key, dict(date=key[0], home=key[1], away=key[2],
+                                 score=games[key][1], probabilities=None))
+        if key in saved:
+            issued, probabilities = saved[key]
+            row = {**row, "issued": issued, "probabilities": probabilities}
+        matches.append({**row, **metadata.get(key, {})})
+    return {"notice": notice, "matches": matches}

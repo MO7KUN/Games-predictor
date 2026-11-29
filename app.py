@@ -1,5 +1,8 @@
 """Local web application. Run python app.py and open the printed URL."""
 import json
+from datetime import date
+from functools import lru_cache
+from time import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -8,6 +11,20 @@ from competitions import COMPETITIONS
 from upcoming import forecast
 from match_history import recent
 from gameweeks import gameweeks
+from match_details import details
+from match_media import media
+
+
+@lru_cache(maxsize=128)
+def match_report(path, league, day, home, away, refresh):
+    if path == "/api/media":
+        return media(day, home, away)
+    return details(league, day, home, away)
+
+
+@lru_cache(maxsize=96)
+def weeks(league, season, week, refresh):
+    return gameweeks(league, season, week)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,10 +37,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == "/match":
+            self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("match.html").read_bytes())
+            return
         if url.path in {"/", "/past-games"}:
             self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
             return
-        if url.path not in {"/api/forecasts", "/api/history", "/api/gameweeks"}:
+        if url.path not in {"/api/forecasts", "/api/history", "/api/gameweeks", "/api/match", "/api/media"}:
             self.send_error(404)
             return
         params = parse_qs(url.query)
@@ -33,8 +53,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            if url.path == "/api/gameweeks":
-                report = gameweeks(league, params.get("season",[None])[0], params.get("week",[None])[0])
+            if url.path in {"/api/match", "/api/media"}:
+                day, home, away = [params.get(k, [""])[0] for k in ("date", "home", "away")]
+                try:
+                    valid = date.fromisoformat(day).isoformat() == day
+                except ValueError:
+                    valid = False
+                if not valid or not all(0 < len(t.strip()) <= 160 for t in (home, away)):
+                    self.send_error(400)
+                    return
+                report = match_report(url.path, league, day, home, away, int(time() // 300))
+            elif url.path == "/api/gameweeks":
+                report = weeks(league, params.get("season",[None])[0], params.get("week",[None])[0], int(time() // 300))
             elif url.path == "/api/history":
                 report = recent(league, week=params.get("week", [None])[0],
                                 catalog=params.get("view") == ["weeks"])

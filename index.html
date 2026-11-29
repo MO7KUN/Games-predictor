@@ -1,13 +1,15 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Games predictor · Gameweeks</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f5ed;color:#192e2b;font:16px "DM Sans",Arial,sans-serif}header{background:#173932;color:white;padding:20px max(5vw,calc((100vw - 960px)/2));font-weight:700;letter-spacing:.03em}main{max-width:1010px;margin:auto;padding:38px 24px}h1{font:normal clamp(38px,6vw,68px) Georgia,serif;margin:0 0 24px}form,.legend,.controls{display:flex;gap:16px;align-items:end;flex-wrap:wrap}label{font-size:14px;font-weight:bold}select,button{display:block;padding:10px 12px;margin-top:5px;border:1px solid #85968e;border-radius:5px;background:white;font:inherit;color:inherit}button{background:#173932;color:white;cursor:pointer}.legend{font-size:13px;align-items:center;margin:16px 0}.legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}.home{background:#277454}.draw{background:#ad9c65}.away{background:#55749e}article{border-top:1px solid #c4cec4;padding:15px 0;display:grid;grid-template-columns:1fr minmax(210px,32%);align-items:center;gap:12px}h2{font-size:19px;margin:6px 0}time,#status{color:#405b51;font-size:14px}.bar{display:flex;height:8px;overflow:hidden;border-radius:4px}.values{font-size:13px;display:flex;justify-content:space-between;margin-top:6px}footer{margin:24px 0;color:#405b51;font-size:13px}@media(max-width:580px){article{grid-template-columns:1fr}main{padding:26px 18px}}
-nav{display:flex;gap:1.4rem;margin-bottom:1.5rem}nav a{color:#244e45;text-underline-offset:5px}nav a[aria-current=page]{font-weight:bold}select{max-width:100%}</style></head><body><header>Games predictor</header><main><h1>Gameweeks</h1>
+nav{display:flex;gap:1.4rem;margin-bottom:1.5rem}nav a{color:#244e45;text-underline-offset:5px}nav a[aria-current=page]{font-weight:bold}select{max-width:100%}h2 a{color:inherit;text-decoration-color:#92b2a4;text-underline-offset:4px}h2 a:hover{color:#277454}</style></head><body><header>Games predictor</header><main><h1>Gameweeks</h1>
 <div class="controls"><label>Competition<select id="league"><optgroup label="Domestic leagues"><option>La Liga</option><option>Premier League</option><option>Serie A</option><option>Bundesliga</option><option>Ligue 1</option></optgroup><optgroup label="International club competitions"><option>UEFA Champions League</option><option>UEFA Europa League</option><option>UEFA Conference League</option></optgroup><optgroup label="National team tournaments"><option>UEFA Nations League</option><option>UEFA EURO</option><option>FIFA World Cup</option><option>AFCON</option></optgroup><optgroup label="Domestic cups"><option>FA Cup</option><option>Carabao Cup</option><option>Copa del Rey</option><option>Coppa Italia</option><option>Coupe de France</option></optgroup></select></label>
 <label>Season / edition<select id="season"></select></label><label>Gameweek / round<select id="week"></select></label>
 <label>Game<select id="game"></select></label></div><p role="status" id="status"></p>
 <section id="matches"></section><footer>Regulation time · Team form and Elo</footer></main>
 <script>
 const el=id=>document.getElementById(id);
+const initial=new URLSearchParams(location.search);
+if([...el('league').options].some(o=>o.value===initial.get('league')))el('league').value=initial.get('league');
 let version=0, matches=[];
 function options(id,items,preferred){
  const select=el(id);select.replaceChildren(...items.map(item=>new Option(item,item)));
@@ -19,7 +21,10 @@ function render(){
  el('matches').replaceChildren();
  for(const f of (selected>0?[matches[selected-1]]:matches)){
   const row=document.createElement('article'), title=document.createElement('h2'),info=document.createElement('div');
-  title.textContent=f.home+(f.score?'  '+f.score.join(' – ')+'  ':' vs ')+f.away;
+  const params=new URLSearchParams({league:el('league').value,season:el('season').value,week:el('week').value,date:f.date,home:f.home,away:f.away});
+  const link=document.createElement('a');link.href='/match?'+params;title.append(link);
+  link.addEventListener('click',()=>{try{sessionStorage.setItem('selectedFixture',JSON.stringify({query:params.toString(),fixture:f,at:Date.now()}))}catch{}});
+  link.textContent=f.home+(f.score?'  '+f.score.join(' – ')+'  ':' vs ')+f.away;
   const day=document.createElement('time');day.textContent=f.date+(f.score?' · Final':' · Scheduled');
   const left=document.createElement('div');left.append(day,title);
   if(f.probabilities){
@@ -38,14 +43,14 @@ async function load(level){
  async function get(){const response=await fetch('/api/gameweeks?'+q);if(!response.ok)throw Error('Could not load gameweeks.');return response.json()}
  matches=[];options('game',[]);render();el('status').textContent='Loading gameweeks…';
  try{
-  if(level===0){options('season',[]);options('week',[]);const data=await get();if(id!==version)return;options('season',data.seasons,data.default);note=data.notice}
+  if(level===0){options('season',[]);options('week',[]);const data=await get();if(id!==version)return;options('season',data.seasons,initial.get('season')||data.default);note=data.notice}
   q.set('season',el('season').value);
-  if(level<=1){options('week',[]);const data=await get();if(id!==version)return;options('week',data.weeks,data.default);note=data.notice}
+  if(level<=1){options('week',[]);const data=await get();if(id!==version)return;options('week',data.weeks,initial.get('week')||data.default);note=data.notice}
   if(!el('week').value){el('status').textContent=note||'No published games for this edition.';return}
   q.set('week',el('week').value);const data=await get();if(id!==version)return;
   matches=data.matches;options('game',['All games',...matches.map(f=>f.date+' · '+f.home+' vs '+f.away)]);
   el('status').textContent=[matches.length+' games',data.notice||note].filter(Boolean).join(' · ');render();
  }catch(e){if(id===version)el('status').textContent=e.message}
 }
-['league','season','week'].forEach((key,i)=>el(key).onchange=()=>load(i));el('game').onchange=render;load(0);
+['league','season','week'].forEach((key,i)=>el(key).onchange=()=>{initial.delete('season');initial.delete('week');load(i)});el('game').onchange=render;load(0);
 </script></body></html>

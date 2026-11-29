@@ -63,3 +63,11 @@ The archive pairs regulation-time scores with the first forecast saved locally b
 
 ### Browse an exact gameweek
 The home page and the old Past Games URL open the same gameweek browser. Choose a competition, season or edition, and specific published matchday or round. Finished and scheduled matches appear together; the optional Game filter isolates a single pairing. Missing round metadata uses a labeled Monday-based calendar week. Older archived cup editions use locally available stage information. Fixtures on the current date can have no forecast when the kickoff status is uncertain.
+
+### Match pages
+
+Select a fixture name in any of the 17 competitions to open its shareable match page. The round and match pages both show regulation-time forecasts. Kickoff is displayed in the device’s time zone when the source supplies an exact instant. A date-only fixture stays date-only.
+
+Match details use ESPN match summaries and, for linked archived fixtures, StatsBomb Open Data. Published matchday squads and starting XIs are shown independently for each side. When the team sheet is missing, recent selections can supply a labeled projection. Missing availability reports, appointments and player data are shown as unavailable. Referee card rates use covered matches played before the fixture and display the sample size and source. Match reports and social posts load separately from the prediction.
+
+For additional fixture-specific injury, suspension and player-rating coverage, set `API_FOOTBALL_KEY` in the server environment before starting `python app.py`. The key stays on the server. Coverage varies by competition, season and provider subscription. Player ratings marked **Estimated** use the method displayed on the match page.
