@@ -1,17 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Match details · Games predictor</title>
-<style>
-:root{color-scheme:light;--ink:#173932;--muted:#53675e;--line:#c9d2c7;--paper:#f5f5ed}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 "DM Sans",Arial,sans-serif}header{background:var(--ink);color:white;padding:1rem max(5vw,calc((100vw - 960px)/2));font-weight:bold}main{max-width:1010px;margin:auto;padding:1.7rem 1.5rem 5rem}a{color:#245b49;text-underline-offset:3px}h1{font:normal clamp(2rem,6vw,4rem)/1.08 Georgia,serif;margin:.35rem 0 .8rem}h2{font:normal 1.85rem Georgia,serif;margin:0 0 1rem}h3{font-size:1.05rem;margin:.3rem 0}p{margin:.5rem 0}.context,.muted,small{color:var(--muted)}.context{margin:1.7rem 0 .6rem}#score{font-size:1.5rem;font-weight:bold}.forecast{background:var(--ink);color:white;padding:1.25rem 1.5rem;border-radius:8px;margin:1.3rem 0}.forecast h2{margin:0 0 .6rem;font-size:1.5rem}.forecast small{color:#c2d8cc}.probs{display:flex;flex-wrap:wrap;gap:.45rem 1.5rem;margin:.4rem 0}.probs span{font-variant-numeric:tabular-nums}section.block{padding:1.45rem 0;border-bottom:1px solid var(--line)}.teams,.coverage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem 2rem}.teams>div+div{border-left:1px solid var(--line);padding-left:1.5rem}.label{color:#385747;font-weight:bold;font-size:.92rem;margin:.8rem 0 .2rem}.tag{display:inline-block;font:600 .82rem Arial,sans-serif;padding:.25rem .5rem;background:#dceadc;border-radius:4px}.tag.pred{background:#f1e4bd;color:#624b14}ul,ol{padding-left:1.35rem;margin:.4rem 0 1rem}td,th{padding:.55rem .5rem;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th{font-size:.9rem}.sources li{margin:.5rem 0}#match-note{font-size:.9rem}a:focus-visible{outline:3px solid #bc7620} [hidden]{display:none!important}
-@media(max-width:580px){main{padding:1.2rem 1rem 3rem}.teams,.coverage{grid-template-columns:1fr}.teams>div+div{border:0;border-top:1px solid var(--line);padding:.8rem 0 0}h2{font-size:1.55rem}}
-</style></head><body><header>Games predictor</header><main>
-<a id="back" href="/">All games in this round</a>
-<p class="context" id="round"></p><h1 id="title">Match details</h1>
-<p id="score"></p><p id="when"></p><p id="venue"></p>
+<link rel="stylesheet" href="/scoreboard.css"><script src="/score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="/"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell">
+<a class="back" id="back" href="/">All games in this round</a>
+<section class="hero match-hero"><i class="pitch" aria-hidden="true"></i><p class="eyebrow" id="round"></p><h1 id="title">Match details</h1>
+<p id="score"></p><p id="when"></p><p id="venue"></p></section>
 <section class="forecast"><h2>Pre-match prediction</h2><div id="forecast" role="status">Loading forecast…</div></section>
 <p id="match-note" role="status">Loading match details…</p>
-<div id="details"></div><section class="block"><h2>Match coverage</h2><div class="coverage" id="media"></div></section>
+<nav id="tabs" class="tabs" aria-label="Match sections"><button data-view="overview" aria-pressed="true">Overview</button><button data-view="lineups" aria-pressed="false">Lineups</button><button data-view="stats" aria-pressed="false">Statistics</button><button data-view="media" aria-pressed="false">Coverage</button></nav>
+<div id="details"></div><section class="block" id="media-block" hidden><h2>Match coverage</h2><div class="coverage" id="media"></div></section>
 </main><script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -19,7 +16,15 @@ const q=new URLSearchParams(location.search), names={home:q.get('home'),away:q.g
 const round=new URLSearchParams(['league','season','week'].map(k=>[k,q.get(k)||'']));
 const sides=['home','away']; let fixture={}, detail={}, coverage={}, loadingSheets=true;
 function node(tag,text,cls){const elem=document.createElement(tag);if(text!==undefined)elem.textContent=text;if(cls)elem.className=cls;return elem}
-function block(title){const section=node('section',undefined,'block');section.append(node('h2',title));return section}
+let currentView='overview';
+function showView(view){
+ currentView=view;
+ for(const button of $('tabs').querySelectorAll('button'))button.setAttribute('aria-pressed',button.dataset.view===view);
+ for(const section of $('details').children)section.hidden=section.dataset.view!==view;
+ $('media-block').hidden=view!=='media';
+}
+for(const button of $('tabs').querySelectorAll('button'))button.onclick=()=>showView(button.dataset.view);
+function block(title,view='overview'){const section=node('section',undefined,'block');section.dataset.view=view;section.append(node('h2',title));return section}
 function renderForecast(){
  const box=$('forecast');box.replaceChildren();
  const p=fixture.probabilities;
@@ -28,7 +33,7 @@ function renderForecast(){
  const pick=opts.reduce((best,item)=>p[item[0]]>p[best[0]]?item:best);
  box.append(node('strong',pick[1]));const values=node('div',undefined,'probs');
  for(const [k,label] of opts)values.append(node('span',label+' '+Math.round(100*p[k])+'%'));
- box.append(values);
+ box.append(probabilityBar(p),values);
  if(fixture.issued)box.append(node('small','Saved '+fixture.issued.slice(0,10)+' UTC'));
  else if(fixture.score)box.append(node('small','Reconstructed pre-match forecast'));
 }
@@ -36,8 +41,13 @@ function listOrNote(items,empty){if(!items?.length)return node('p',empty,'muted'
  const list=node('ul');for(const item of items)list.append(node('li',item));return list}
 function header(){
  const final=detail.score||fixture.final_score||fixture.score;
+ const title=$('title');title.className='duel';title.replaceChildren();
+ for(const [index,name] of [names.home,names.away].entries()){
+  if(index){const middle=node('span',final?final.join(' – '):'vs','duel-score');title.append(middle)}
+  const team=node('span',undefined,'duel-team');team.append(teamMark(name),node('span',name));title.append(team);
+ }
  const status=detail.status||(final?'Finished':q.get('date')<new Date().toISOString().slice(0,10)?'Result unavailable':'Scheduled');
- $('score').textContent=final?((detail.score||fixture.final_score)?'Final score':'Regulation score')+' · '+final.join(' – ')+' · '+status:status;
+ $('score').textContent=final?((detail.score||fixture.final_score)?'Final score':'Regulation score')+' · '+status:status;
  const penalties=detail.shootout||fixture.shootout;
  if(Array.isArray(penalties))$('score').append(document.createTextNode(' · Penalties '+penalties.join(' – ')+(detail.shootout_winner?' · '+detail.shootout_winner+' win on penalties':'')));
  const date=detail.kickoff||fixture.kickoff;
@@ -48,10 +58,10 @@ function header(){
 }
 function renderDetails(){
  header();const target=$('details');target.replaceChildren();
- const squad=block('Matchday squads and starting XIs'),teams=node('div',undefined,'teams');
+ const squad=block('Matchday squads and starting XIs','lineups'),teams=node('div',undefined,'teams');
  for(const side of sides){
   const col=node('div');col.append(node('h3',names[side]));
-  for(const [key,label] of [['squads','Matchday squad'],['lineups','Starting XI']]){
+  for(const [key,label] of [['lineups','Starting XI'],['squads','Matchday squad']]){
    col.append(node('p',label,'label'));
    const actual=detail[key]?.[side],expected=detail['predicted_'+key]?.[side],known=actual?.length>0;
    if(known||expected?.length){col.append(node('span',known?'Confirmed':'Predicted · unconfirmed',known?'tag':'tag pred'))}
@@ -63,7 +73,7 @@ function renderDetails(){
   } teams.append(col);
  }
  squad.append(teams);target.append(squad);
- const ref=block('Referee');ref.append(node('strong',detail.referee||'Appointment unavailable'));
+ const ref=block('Match officials');ref.append(node('strong',detail.referee||'Appointment unavailable'));
  const c=detail.referee_cards;
  ref.append(node('p',c?'Yellow cards per game · '+Number(c.yellow).toFixed(2)+'   |   Red cards per game · '+Number(c.red).toFixed(2):'Yellow and red cards per game · unavailable'));
  if(c)ref.append(node('small',c.games+' completed matches · '+c.source));target.append(ref);
@@ -74,14 +84,18 @@ function renderDetails(){
    list.append(item)}goals.append(list);
   }else goals.append(node('p',(detail.score||fixture.final_score||fixture.score)?.every(n=>n===0)?'No goals scored.':'Scorer and assist data unavailable.','muted'));
   target.append(goals);
-  const stats=block('Match statistics');
+  const stats=block('Match statistics','stats');
   if(detail.statistics?.length){const table=node('table'),head=table.createTHead().insertRow();
    for(const label of ['Statistic',names.home,names.away])head.append(node('th',label));
    const body=table.createTBody();for(const r of detail.statistics){const row=body.insertRow();for(const v of [r.name,r.home,r.away])row.append(node('td',v??'—'))}
    stats.append(table)}else stats.append(node('p','Match statistics unavailable.','muted'));target.append(stats);
-  const ratings=block('Player ratings'),grid=node('div',undefined,'teams');
+  const ratings=block('Player ratings','stats'),grid=node('div',undefined,'teams');
   for(const side of sides){const col=node('div');col.append(node('h3',names[side]),listOrNote(detail.ratings?.[side]?.map(r=>r.name+' · '+r.rating+'/10'+(r.source==='Estimated'?' · Estimated':'')),'Player ratings unavailable.'));grid.append(col)}ratings.append(grid);if(detail.rating_method)ratings.append(node('small',detail.rating_method));target.append(ratings);
  }
+ if(!target.querySelector('[data-view="stats"]')){
+  const stats=block('Match statistics','stats');stats.append(node('p','Match statistics will appear here when reported.','muted'));target.append(stats);
+ }
+ showView(currentView);
 }
 function external(label,url){try{const parsed=new URL(url);if(!['https:','http:'].includes(parsed.protocol))return null;
  const a=node('a',label);a.href=parsed.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}}
@@ -99,7 +113,7 @@ async function get(path,params){const res=await fetch(path+'?'+params);if(!res.o
 async function start(){
  $('back').href='/?'+round;$('round').textContent=[...round.values()].join(' · ');
  $('title').textContent=names.home+' vs '+names.away;document.title=$('title').textContent+' · Games predictor';
- header();renderMedia();
+ renderDetails();renderMedia();
  try{const saved=JSON.parse(sessionStorage.getItem('selectedFixture'));if(saved?.query===q.toString()&&Date.now()-saved.at<300000){fixture=saved.fixture;renderForecast();header()}}catch{}
  const base=get('/api/gameweeks',round).then(data=>{
   const found=data.matches?.find(f=>f.home===names.home&&f.away===names.away&&f.date===q.get('date'));

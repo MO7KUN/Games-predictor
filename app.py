@@ -39,6 +39,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        assets = {"/scoreboard.css": "text/css", "/score-ui.js": "text/javascript"}
+        if url.path in assets:
+            self.send_body(200, assets[url.path], Path(__file__).with_name(url.path[1:]).read_bytes())
+            return
         if url.path == "/match":
             self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("match.html").read_bytes())
             return
