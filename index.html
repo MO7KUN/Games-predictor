@@ -1,13 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Games predictor · Upcoming fixtures</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f5ed;color:#192e2b;font:16px "DM Sans",Arial,sans-serif}header{background:#173932;color:white;padding:20px max(5vw,calc((100vw - 960px)/2));font-weight:700;letter-spacing:.03em}main{max-width:1010px;margin:auto;padding:38px 24px}h1{font:normal clamp(38px,6vw,68px) Georgia,serif;margin:0 0 24px}form,.legend,.controls{display:flex;gap:16px;align-items:end;flex-wrap:wrap}label{font-size:14px;font-weight:bold}select,button{display:block;padding:10px 12px;margin-top:5px;border:1px solid #85968e;border-radius:5px;background:white;font:inherit;color:inherit}button{background:#173932;color:white;cursor:pointer}.legend{font-size:13px;align-items:center;margin:16px 0}.legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}.home{background:#277454}.draw{background:#ad9c65}.away{background:#55749e}article{border-top:1px solid #c4cec4;padding:15px 0;display:grid;grid-template-columns:1fr minmax(210px,32%);align-items:center;gap:12px}h2{font-size:19px;margin:6px 0}time,#status{color:#405b51;font-size:14px}.bar{display:flex;height:8px;overflow:hidden;border-radius:4px}.values{font-size:13px;display:flex;justify-content:space-between;margin-top:6px}footer{margin:24px 0;color:#405b51;font-size:13px}@media(max-width:580px){article{grid-template-columns:1fr}main{padding:26px 18px}}
-</style></head><body><header>Games predictor</header><main><h1>Upcoming fixtures</h1><form id="filters"><label>Competition<select id="league"><optgroup label="Domestic leagues"><option>La Liga</option><option>Premier League</option><option>Serie A</option><option>Bundesliga</option><option>Ligue 1</option></optgroup><optgroup label="International club competitions"><option>UEFA Champions League</option><option>UEFA Europa League</option><option>UEFA Conference League</option></optgroup><optgroup label="National team tournaments"><option>UEFA Nations League</option><option>UEFA EURO</option><option>FIFA World Cup</option><option>AFCON</option></optgroup><optgroup label="Domestic cups"><option>FA Cup</option><option>Carabao Cup</option><option>Copa del Rey</option><option>Coppa Italia</option><option>Coupe de France</option></optgroup></select></label><label>Matchweeks<select id="weeks"><option value="1">Next matchweek</option><option value="2">Next 2 matchweeks</option><option value="3">Next 3 matchweeks</option></select></label><button>Load forecasts</button></form><p role="status" id="status"></p><div class="legend"><span><i class="home"></i>Home win</span><span><i class="draw"></i>Draw</span><span><i class="away"></i>Away win</span></div><section id="fixtures"></section><section aria-labelledby="past-heading"><h2 id="past-heading" style="margin-top:3rem;font-size:2rem">Past games</h2><p id="past-status" role="status"></p><div id="past"></div></section><footer>Regulation time · Team form and Elo · Fixtures from OpenFootball, ESPN and Open Matchday</footer></main>
+nav{display:flex;gap:1.4rem;margin-bottom:1.5rem}nav a{color:#244e45;text-underline-offset:5px}nav a[aria-current=page]{font-weight:bold}select{max-width:100%}</style></head><body><header>Games predictor</header><main><nav aria-label="Forecast views"><a href="/" id="next-link">Upcoming fixtures</a><a href="/past-games" id="past-link">Past games</a></nav><section id="upcoming-view"><h1>Upcoming fixtures</h1><form id="filters"><label>Competition<select id="league"><optgroup label="Domestic leagues"><option>La Liga</option><option>Premier League</option><option>Serie A</option><option>Bundesliga</option><option>Ligue 1</option></optgroup><optgroup label="International club competitions"><option>UEFA Champions League</option><option>UEFA Europa League</option><option>UEFA Conference League</option></optgroup><optgroup label="National team tournaments"><option>UEFA Nations League</option><option>UEFA EURO</option><option>FIFA World Cup</option><option>AFCON</option></optgroup><optgroup label="Domestic cups"><option>FA Cup</option><option>Carabao Cup</option><option>Copa del Rey</option><option>Coppa Italia</option><option>Coupe de France</option></optgroup></select></label><label>Matchweeks<select id="weeks"><option value="1">Next matchweek</option><option value="2">Next 2 matchweeks</option><option value="3">Next 3 matchweeks</option></select></label><button>Load forecasts</button></form><p role="status" id="status"></p><div class="legend"><span><i class="home"></i>Home win</span><span><i class="draw"></i>Draw</span><span><i class="away"></i>Away win</span></div><section id="fixtures"></section></section><section id="history-view" hidden aria-labelledby="past-heading"><h1 id="past-heading">Past games</h1><div class="controls"><label>Competition<select id="past-league"></select></label><label>Calendar week<select id="past-week"></select></label><label>Game<select id="past-game"></select></label></div><p id="past-status" role="status"></p><div id="past"></div></section><footer>Regulation time · Team form and Elo · Fixtures from OpenFootball, ESPN and Open Matchday</footer></main>
 <script>
 const el=id=>document.getElementById(id);
 function node(tag,txt,cls){const n=document.createElement(tag);if(txt)n.textContent=txt;if(cls)n.className=cls;return n}
 let request=0;
 async function load(event){
- event?.preventDefault();const current=++request;const league=el('league').value;el('past').replaceChildren();el('past-status').textContent='Loading past games…';el('fixtures').replaceChildren();el('status').textContent='Loading fixtures and calculating probabilities…';
+ event?.preventDefault();const current=++request;const league=el('league').value;el('fixtures').replaceChildren();el('status').textContent='Loading fixtures and calculating probabilities…';
  try{
   const q=new URLSearchParams({league:el('league').value,matchweeks:el('weeks').value});
   const response=await fetch('/api/forecasts?'+q);
@@ -31,15 +31,14 @@ async function load(event){
   }
   }
  }catch(error){if(current===request)el('status').textContent=error.message}
- finally { if(current===request)loadHistory(league,current); }
+
 }
-async function loadHistory(league,current){
- try{
-  const response=await fetch('/api/history?'+new URLSearchParams({league}));
-  if(!response.ok)throw Error('Could not load historical results.');
-  const data=await response.json();if(current!==request)return;
-  el('past-status').textContent=data.matches.length?'Latest available results · Regulation time':'No completed games available.';
-  for(const f of data.matches){
+let historyRequest=0, weekGames=[];
+function renderHistory(){
+ el('past').replaceChildren();
+ const choice=el('past-game').value;
+ const games=choice==='all'?weekGames:weekGames.filter((_,i)=>String(i)===choice);
+ for(const f of games){
    const row=node('article'),game=node('div'),prediction=node('div');
    game.append(node('time',f.date),node('h2',f.home+' '+f.score[0]+' – '+f.score[1]+' '+f.away));
    if(f.probabilities){
@@ -51,7 +50,47 @@ async function loadHistory(league,current){
    }else prediction.textContent='Insufficient earlier results';
    row.append(game,prediction);el('past').append(row);
   }
- }catch(error){if(current===request)el('past-status').textContent=error.message}
+ }
+async function getHistory(params){
+ const response=await fetch('/api/history?'+new URLSearchParams(params));
+ if(!response.ok)throw Error('Could not load the archive.');
+ return response.json();
 }
-el('filters').addEventListener('submit',load);load();
+async function loadHistory(reloadWeeks){
+ const current=++historyRequest,league=el('past-league').value;
+ const week=el('past-week'),game=el('past-game');
+ weekGames=[];game.replaceChildren();game.disabled=true;el('past').replaceChildren();
+ el('past-status').textContent='Loading past games…';
+ try{
+  if(reloadWeeks){
+   week.replaceChildren();week.disabled=true;
+   const data=await getHistory({league,view:'weeks'});
+   if(current!==historyRequest)return;
+   for(const monday of data.weeks)week.add(new Option('Week of '+monday,monday));
+   week.disabled=!data.weeks.length;
+  }
+  if(!week.value){el('past-status').textContent='No completed games available.';return}
+  const data=await getHistory({league,week:week.value});
+  if(current!==historyRequest)return;
+  weekGames=data.matches;
+  game.add(new Option('All games this week','all'));
+  weekGames.forEach((f,i)=>game.add(new Option(f.date+' · '+f.home+' vs '+f.away,String(i))));
+  game.disabled=!weekGames.length;
+  el('past-status').textContent=weekGames.length+' completed games · Regulation time';
+  renderHistory();
+ }catch(error){if(current===historyRequest)el('past-status').textContent=error.message}
+}
+const pastPage=location.pathname==='/past-games';
+el('history-view').hidden=!pastPage;el('upcoming-view').hidden=pastPage;
+el(pastPage?'past-link':'next-link').setAttribute('aria-current','page');
+if(pastPage){
+ document.title='Past games · Games predictor';
+ el('past-league').innerHTML=el('league').innerHTML;
+ el('past-league').onchange=()=>loadHistory(true);
+ el('past-week').onchange=()=>loadHistory(false);
+ el('past-game').onchange=renderHistory;
+ loadHistory(true);
+}else{
+ el('filters').addEventListener('submit',load);load();
+}
 </script></body></html>

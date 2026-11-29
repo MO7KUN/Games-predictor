@@ -19,7 +19,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path == "/":
+        if url.path in {"/", "/past-games"}:
             self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
             return
         if url.path not in {"/api/forecasts", "/api/history"}:
@@ -32,7 +32,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            report = recent(league) if url.path == "/api/history" else forecast(league, int(limit))
+            if url.path == "/api/history":
+                report = recent(league, week=params.get("week", [None])[0],
+                                catalog=params.get("view") == ["weeks"])
+            else:
+                report = forecast(league, int(limit))
         except (OSError, ValueError, KeyError) as exc:
             self.log_error("Forecast unavailable: %s", exc)
             self.send_body(503, "application/json", b'{"error":"Fixture feed unavailable. Please retry."}')
