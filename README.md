@@ -62,7 +62,7 @@ Cup forecasts use the selected competition's historical data and ESPN scoreboard
 The archive pairs regulation-time scores with the first forecast saved locally before match day. Older games use a labeled replay fitted only on results at least three days older. Saved predictions and refreshed scores persist in `reports/forecasts.sqlite3`.
 
 ### Browse an exact gameweek
-The home page and the old Past Games URL open the same gameweek browser. Choose a competition, season or edition, and specific published matchday or round. Finished and scheduled matches appear together; the optional Game filter isolates a single pairing. Missing round metadata uses a labeled Monday-based calendar week. Older archived cup editions use locally available stage information. Fixtures on the current date can have no forecast when the kickoff status is uncertain.
+The home page and the old Past Games URL open the same gameweek browser. Choose a competition, season or edition, and specific published matchday or round. Finished and scheduled matches appear together; selecting a game opens its details and lineups. Missing round metadata uses a labeled Monday-based calendar week. Older archived cup editions use locally available stage information. Fixtures on the current date can have no forecast when the kickoff status is uncertain.
 
 ### Match pages
 

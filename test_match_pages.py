@@ -29,3 +29,25 @@ class MatchPageRegressionTests(unittest.TestCase):
 
     def test_archive_benfica_name_resolves_to_espn_team(self):
         self.assertEqual(identity("Sport Lisboa e Benfica (POR)"), identity("Benfica"))
+
+    def test_fixture_lookup_recovers_from_nominal_date_and_provider_name(self):
+        from espn_match import find_fixture
+        teams = [{"homeAway": s, "team": {"displayName": n}} for s, n in
+                 [("home", "Osasuna"), ("away", "Elche")]]
+        event = {"id": "42", "competitions": [{"competitors": teams}]}
+        def board(url, bucket):
+            return {"events": [event] if url.endswith("20261204") else []}
+        with patch("espn_match._json", side_effect=board):
+            actual, _ = find_fixture("La Liga", "2026-12-06", "CA Osasuna", "Elche CF")
+        self.assertEqual(actual["id"], "42")
+
+    def test_projection_uses_only_earlier_team_sheet(self):
+        from match_evidence import projection
+        players = [{"starter": True, "athlete": {"displayName": f"Player {i}"}} for i in range(11)]
+        data = {"rosters": [{"team": {"id": "7"}, "roster": players}]}
+        prior = [("2026-12-07", "future"), ("2026-12-01", "past")]
+        with patch("espn_match.summary", return_value=data) as summary:
+            starters, squad = projection("La Liga", "2026-12-06", "CA Osasuna", "7", prior)
+        summary.assert_called_once_with("La Liga", "past")
+        self.assertEqual(len(starters), 11)
+        self.assertEqual(squad, starters)

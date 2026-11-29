@@ -1,7 +1,7 @@
-"""Merge independently available match evidence without changing model forecasts."""
-from concurrent.futures import ThreadPoolExecutor
-
-import pandas as pd
+"""Deliver published team sheets before slower supplementary sources finish."""
+from copy import deepcopy
+from functools import lru_cache
+from time import time
 
 import espn_match
 import statsbomb_match
@@ -9,32 +9,33 @@ from gameweeks import archive
 from match_evidence import supplement
 
 
-def details(league, day, home, away):
+@lru_cache(maxsize=128)
+def primary(league, day, home, away, refresh):
     data = archive()
     rows = data[(data.competition == league) & (data.match_date == day)
                 & (data.home_team == home) & (data.away_team == away)]
     row = rows.iloc[0].dropna() if not rows.empty else {}
-    result = {}
+    result = espn_match.enrich(league, day, home, away)
     for key, column in (("stadium", "observed_stadium"), ("referee", "observed_referee"),
                         ("location", "observed_ground_or_location")):
-        if column in row:
+        if column in row and not result.get(key):
             result[key] = str(row[column])
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        sources = [pool.submit(espn_match.enrich, league, day, home, away)]
-        if pd.notna(row.get("statsbomb_match_id")):
-            sources.append(pool.submit(statsbomb_match.enrich, int(row["statsbomb_match_id"]), home, away))
-        for source in sources:
-            try:
-                fields = source.result()
-            except (OSError, ValueError, KeyError):
-                continue
-            for key, value in fields.items():
-                if isinstance(value, dict):
-                    existing = result.setdefault(key, {})
-                    for side, items in value.items():
-                        if items and not existing.get(side):
-                            existing[side] = items
-                elif value and not result.get(key):
-                    result[key] = value
+    if "statsbomb_match_id" in row:
+        result["statsbomb_match_id"] = int(row["statsbomb_match_id"])
+    return result
+
+
+def details(league, day, home, away, refresh=None):
+    result = deepcopy(primary(league, day, home, away, refresh or int(time() // 300)))
+    if result.get("statsbomb_match_id"):
+        fields = statsbomb_match.enrich(result["statsbomb_match_id"], home, away)
+        for key, value in fields.items():
+            if isinstance(value, dict):
+                existing = result.setdefault(key, {})
+                for side, items in value.items():
+                    if items and not existing.get(side):
+                        existing[side] = items
+            elif value and not result.get(key):
+                result[key] = value
     supplement(league, day, home, away, result)
     return result

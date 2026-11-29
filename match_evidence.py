@@ -217,7 +217,18 @@ def recent_sheets(league, team_id, cutoff, bucket):
     return [], []
 
 
-def projection(league, cutoff, team, team_id):
+def projection(league, cutoff, team, team_id, prior_events=()):
+    from espn_match import summary, extract_sheets
+    earliest = (date.fromisoformat(cutoff) - timedelta(days=100)).isoformat()
+    for day, event_id in [(d, i) for d, i in prior_events if earliest <= d < cutoff][:3]:
+        try:
+            game = summary(league, event_id)
+            team_rows = [r for r in game.get("rosters") or [] if str(r["team"]["id"]) == str(team_id)]
+            sheets = extract_sheets(team_rows, {str(team_id): "home"})
+            if sheets["lineups"].get("home"):
+                return sheets["lineups"]["home"], sheets["squads"]["home"]
+        except FAILURES:
+            continue
     if team_id:
         try:
             starters, squad = recent_sheets(league, team_id, cutoff, int(time() // 3600))
@@ -355,7 +366,8 @@ def supplement(league, day, home, away, details):
             if all(details.get(k, {}).get(side) for k in ("squads", "lineups")):
                 continue
             team_id = details.get("team_ids", {}).get(side)
-            tasks[side] = pool.submit(projection, league, day, team, team_id)
+            tasks[side] = pool.submit(projection, league, day, team, team_id,
+                                      details.get("prior_events", {}).get(str(team_id), []))
         cards = None
         if details.get("referee") and not details.get("referee_cards"):
             cards = pool.submit(referee_history, league, day, details["referee"])

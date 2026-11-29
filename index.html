@@ -53,5 +53,8 @@ async function load(level){
   el('status').textContent=[matches.length+(matches.length===1?' game':' games'),data.notice||note].filter(Boolean).join(' · ');render();
  }catch(e){if(id===version)el('status').textContent=e.message}
 }
-['league','season','week'].forEach((key,i)=>el(key).onchange=()=>{initial.delete('season');initial.delete('week');load(i)});el('game').onchange=render;load(0);
+['league','season','week'].forEach((key,i)=>el(key).onchange=()=>{initial.delete('season');initial.delete('week');load(i)});el('game').onchange=()=>{
+ render();
+ if(el('game').selectedIndex>0)el('matches').querySelector('h2 a')?.click();
+};load(0);
 </script></body></html>

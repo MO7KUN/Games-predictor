@@ -11,7 +11,7 @@ from competitions import COMPETITIONS
 from upcoming import forecast
 from match_history import recent
 from gameweeks import gameweeks
-from match_details import details
+from match_details import details, primary
 from match_media import media
 
 
@@ -19,7 +19,9 @@ from match_media import media
 def match_report(path, league, day, home, away, refresh):
     if path == "/api/media":
         return media(day, home, away)
-    return details(league, day, home, away)
+    if path == "/api/match/primary":
+        return primary(league, day, home, away, refresh)
+    return details(league, day, home, away, refresh)
 
 
 @lru_cache(maxsize=96)
@@ -43,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in {"/", "/past-games"}:
             self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
             return
-        if url.path not in {"/api/forecasts", "/api/history", "/api/gameweeks", "/api/match", "/api/media"}:
+        if url.path not in {"/api/forecasts", "/api/history", "/api/gameweeks", "/api/match", "/api/match/primary", "/api/media"}:
             self.send_error(404)
             return
         params = parse_qs(url.query)
@@ -53,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            if url.path in {"/api/match", "/api/media"}:
+            if url.path in {"/api/match", "/api/match/primary", "/api/media"}:
                 day, home, away = [params.get(k, [""])[0] for k in ("date", "home", "away")]
                 try:
                     valid = date.fromisoformat(day).isoformat() == day

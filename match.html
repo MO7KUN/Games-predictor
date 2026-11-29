@@ -17,7 +17,7 @@
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search), names={home:q.get('home'),away:q.get('away')};
 const round=new URLSearchParams(['league','season','week'].map(k=>[k,q.get(k)||'']));
-const sides=['home','away']; let fixture={}, detail={}, coverage={};
+const sides=['home','away']; let fixture={}, detail={}, coverage={}, loadingSheets=true;
 function node(tag,text,cls){const elem=document.createElement(tag);if(text!==undefined)elem.textContent=text;if(cls)elem.className=cls;return elem}
 function block(title){const section=node('section',undefined,'block');section.append(node('h2',title));return section}
 function renderForecast(){
@@ -56,7 +56,7 @@ function renderDetails(){
    const actual=detail[key]?.[side],expected=detail['predicted_'+key]?.[side],known=actual?.length>0;
    if(known||expected?.length){col.append(node('span',known?'Confirmed':'Predicted · unconfirmed',known?'tag':'tag pred'))}
    if(!known&&expected?.length&&key==='lineups'&&expected.length<11)col.append(node('small',' · '+expected.length+' of 11 players projected'));
-   col.append(listOrNote(known?actual:expected,'Unavailable · insufficient team-sheet data.'));
+   col.append(listOrNote(known?actual:expected,loadingSheets?'Checking team sheets…':'Unavailable · insufficient team-sheet data.'));
   }
   for(const [key,label] of [['injuries','Injured'],['suspensions','Suspended']]){
    col.append(node('p',label,'label'),listOrNote(detail[key]?.[side],'No confirmed report available.'));
@@ -67,7 +67,7 @@ function renderDetails(){
  const c=detail.referee_cards;
  ref.append(node('p',c?'Yellow cards per game · '+Number(c.yellow).toFixed(2)+'   |   Red cards per game · '+Number(c.red).toFixed(2):'Yellow and red cards per game · unavailable'));
  if(c)ref.append(node('small',c.games+' completed matches · '+c.source));target.append(ref);
- if(detail.score||fixture.final_score||fixture.score||detail.goals?.length||detail.statistics?.length||detail.ratings?.home?.length||detail.ratings?.away?.length){
+ if(detail.score||fixture.final_score||fixture.score||detail.state==='in'||detail.state==='post'){
   const goals=block('Goals and assists'), events=detail.goals||[];
   if(events.length){const list=node('ol');for(const g of events){
    const item=node('li');item.append(node('strong',[g.minute,g.scorer||'Scorer unavailable'].filter(Boolean).join(' · ')),document.createTextNode(' · '+(names[g.team]||g.team||'Team unavailable')+(g.assist?' · Assist by '+g.assist:' · No assist recorded')));
@@ -105,8 +105,16 @@ async function start(){
   const found=data.matches?.find(f=>f.home===names.home&&f.away===names.away&&f.date===q.get('date'));
   if(!found&&!fixture.home)throw Error();if(found)fixture=found;renderForecast();renderDetails()
  }).catch(()=>{if(!fixture.home)$('forecast').textContent='Forecast unavailable for this fixture.'});
- const enriched=get('/api/match',q).then(data=>{detail=data;renderDetails();renderMedia();$('match-note').textContent=''}).catch(()=>{
-  renderDetails();$('match-note').textContent='The match data feed is unavailable.'});
+ const enriched=(async()=>{
+  try{
+   detail=await get('/api/match/primary',q);renderDetails();renderMedia();
+   $('match-note').textContent='Checking remaining team sheets and match details…';
+  }catch{/* The full response can still supply archive or secondary provider data. */}
+  try{
+   detail=await get('/api/match',q);loadingSheets=false;renderDetails();renderMedia();
+   $('match-note').textContent=detail.event_id||detail.stadium||detail.lineups?.home||detail.predicted_lineups?.home?'':'Limited provider coverage for this fixture.';
+  }catch{loadingSheets=false;renderDetails();$('match-note').textContent='Additional match data is unavailable.'}
+ })();
  const mentions=get('/api/media',q).then(data=>{coverage=data}).catch(()=>{coverage.articles_unavailable=coverage.social_unavailable=true}).finally(()=>{coverage.loaded=true;renderMedia()});
  await Promise.all([base,enriched,mentions]);
 }

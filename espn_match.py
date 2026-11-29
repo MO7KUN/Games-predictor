@@ -1,4 +1,5 @@
 """Match-specific ESPN scoreboard and summary data. Empty fields denote missing coverage."""
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import json
 import math
@@ -18,6 +19,12 @@ ESPN_CODES = {**CUP_CODES, "Premier League": "eng.1", "La Liga": "esp.1",
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 SIDES = ("home", "away")
 ALIASES = [
+    ("CA Osasuna", "Osasuna"), ("Racing Club de Lens", "Lens"),
+    ("Real Racing Club de Santander", "Racing Santander"),
+    ("RC Deportivo La Coruña", "Deportivo La Coruña", "Deportivo de La Coruña"),
+    ("SV 07 Elversberg", "SV Elversberg", "Elversberg"),
+    ("Hamburger SV", "Hamburg SV", "Hamburg"), ("Levante UD", "Levante"),
+    ("ES Troyes AC", "Troyes"),
     ("Sport Lisboa e Benfica", "SL Benfica", "Benfica"),
     ("1899 Hoffenheim", "TSG 1899 Hoffenheim", "TSG Hoffenheim", "Hoffenheim"),
     ("1. FSV Mainz 05", "Mainz 05", "Mainz"),
@@ -29,7 +36,7 @@ ALIASES = [
     ("RC Celta", "RC Celta de Vigo", "Celta Vigo"), ("CD Alavés", "Deportivo Alavés", "Alavés"),
     ("Real Betis Balompié", "Real Betis"), ("Rayo Vallecano de Madrid", "Rayo Vallecano"),
     ("Real Sociedad de Fútbol", "Real Sociedad"), ("Athletic Club", "Athletic Bilbao", "Athletic Club Bilbao"),
-    ("Real Valladolid", "Valladolid"), ("Deportivo La Coruña", "Deportivo de La Coruña"),
+    ("Real Valladolid", "Valladolid"), 
     ("Stade Brestois 29", "Brest"), ("Olympique Lyonnais", "Lyon"),
     ("Stade Rennais", "Stade Rennais FC 1901", "Rennes"), ("Olympique Marseille", "Olympique de Marseille", "Marseille"),
     ("Korea Republic", "South Korea"), ("IR Iran", "Iran"), ("Türkiye", "Turkey"),
@@ -65,13 +72,22 @@ def summary(league, event_id):
 def find_fixture(league, day, home, away):
     matchday = date.fromisoformat(day)
     wanted = {"home": identity(home), "away": identity(away)}
-    for offset in (0, -1, 1):
+    def candidates(offset):
         board_day = matchday + timedelta(days=offset)
-        board = _json(f"{BASE}/{ESPN_CODES[league]}/scoreboard?dates={board_day:%Y%m%d}", int(time() // 600))
-        matches = matching_events(board, wanted)
-        if matches:
-            return matches[0] if len(matches) == 1 else (None, None)
-    return None, None
+        try:
+            board = _json(f"{BASE}/{ESPN_CODES[league]}/scoreboard?dates={board_day:%Y%m%d}", int(time() // 600))
+        except (OSError, ValueError):
+            return []
+        return matching_events(board, wanted)
+
+    exact = candidates(0)
+    if exact:
+        return exact[0] if len(exact) == 1 else (None, None)
+    # Season schedules sometimes give a nominal weekend date before TV scheduling.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        nearby = {str(event["id"]): (event, game) for batch in pool.map(candidates, (-1, 1, -2, 2, -3, 3))
+                  for event, game in batch}
+    return next(iter(nearby.values())) if len(nearby) == 1 else (None, None)
 
 
 def matching_events(board, wanted):
@@ -187,6 +203,7 @@ def details(event, game, data):
     ids = {v: k for k, v in team_ids.items()}
     info = data.get("gameInfo") or {}
     result = {"event_id": event_id, "team_ids": team_ids, "status": status.get("description"),
+              "state": status.get("state"),
               "stadium": (info.get("venue") or game.get("venue") or {}).get("fullName")}
     stamp = game.get("date") or event.get("date", "")
     if game.get("timeValid", data.get("header", {}).get("timeValid", True)) and status.get("name") != "STATUS_TIME_TBD" and re.search(r"T.*(?:Z|[+-]\d\d:\d\d)$", stamp):
@@ -261,4 +278,14 @@ def enrich(league, day, home, away):
         data = summary(league, event["id"])
     except (OSError, ValueError, KeyError):
         data = {}
-    return details(event, game, data)
+    result = details(event, game, data)
+    recent = {}
+    for team in data.get("lastFiveGames") or []:
+        team_id = str(team.get("team", {}).get("id"))
+        prior = [e for e in team.get("events", []) if e.get("gameResult") in {"W", "L", "D", "T"}
+                 and e.get("id") and e.get("gameDate") and team_id in
+                 {str(e.get("homeTeamId")), str(e.get("awayTeamId"))}]
+        recent[team_id] = [(e["gameDate"][:10], e["id"]) for e in
+                           sorted(prior, key=lambda e: e["gameDate"], reverse=True)]
+    result["prior_events"] = recent
+    return result
