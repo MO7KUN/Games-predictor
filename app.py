@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 from competitions import COMPETITIONS
 from upcoming import forecast
 from match_history import recent
+from gameweeks import gameweeks
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -22,7 +23,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in {"/", "/past-games"}:
             self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
             return
-        if url.path not in {"/api/forecasts", "/api/history"}:
+        if url.path not in {"/api/forecasts", "/api/history", "/api/gameweeks"}:
             self.send_error(404)
             return
         params = parse_qs(url.query)
@@ -32,7 +33,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            if url.path == "/api/history":
+            if url.path == "/api/gameweeks":
+                report = gameweeks(league, params.get("season",[None])[0], params.get("week",[None])[0])
+            elif url.path == "/api/history":
                 report = recent(league, week=params.get("week", [None])[0],
                                 catalog=params.get("view") == ["weeks"])
             else:

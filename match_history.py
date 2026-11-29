@@ -36,7 +36,7 @@ def record(report, results):
              r["target_home_goals"], r["target_away_goals"]) for r in results])
 
 
-def recent(league, week=None, catalog=False):
+def recent(league, week=None, catalog=False, game_keys=None):
     history = load_matches(LEAGUES if league in LEAGUES else [league])
     with connect() as con:
         extra = pd.read_sql_query("""SELECT league AS competition, day AS match_date,
@@ -56,7 +56,9 @@ def recent(league, week=None, catalog=False):
     mondays = selected.match_date - pd.to_timedelta(selected.match_date.dt.weekday, unit="D")
     if catalog:
         return {"weeks": sorted(mondays.dt.strftime("%Y-%m-%d").unique(), reverse=True)}
-    if week:
+    if game_keys is not None:
+        selected = selected[[ (r.match_date.date().isoformat(),r.home_team,r.away_team) in game_keys for r in selected.itertuples() ]]
+    elif week:
         selected = selected[mondays.dt.strftime("%Y-%m-%d") == week]
     else:
         selected = selected.tail(12)

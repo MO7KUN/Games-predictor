@@ -1,0 +1,105 @@
+"""Competition editions and published rounds shared by results and forecasts."""
+from datetime import date, timedelta
+from functools import lru_cache
+from time import time
+
+import pandas as pd
+
+from competitions import LEAGUES
+from cup_feed import fetch_cup, round_label, team_key
+from match_history import recent, connect, record
+from predictor import ROOT
+from upcoming import forecast, fetch_season, SPANISH_NAMES
+
+TOURNAMENTS = {"AFCON", "FIFA World Cup", "UEFA EURO"}
+
+
+def edition(league, day):
+    year = day.year
+    if league in TOURNAMENTS:
+        return str(year)
+    start = year - (day.month < 7)
+    return f"{start}-{str(start+1)[-2:]}"
+
+
+@lru_cache(maxsize=1)
+def archive():
+    return pd.concat([pd.read_csv(path, dtype={"season": str})
+                      for path in (ROOT / "data").glob("*.csv")], ignore_index=True)
+
+
+@lru_cache(maxsize=64)
+def feed(league, season, day, refresh):
+    if league in LEAGUES:
+        return fetch_season(league, int(season[:4]))
+    return fetch_cup(league, day, day+timedelta(days=1461), 10000)
+
+
+def gameweeks(league, season=None, week=None):
+    today = date.today()
+    data = archive()
+    data = data[data.competition == league]
+    current = edition(league, today)
+    seasons = set(data.season) | {current}
+    notice = ""
+    live = []
+    try:
+        if league not in LEAGUES or season is not None:
+            live = feed(league, season or current, today, int(time()//900))
+    except (OSError, ValueError, KeyError):
+        notice = "Schedule feed unavailable. Showing locally available games."
+    if league not in LEAGUES:
+        seasons.update(edition(league, date.fromisoformat(m["date"])) for m in live)
+    with connect() as con:
+        cached = list(con.execute("SELECT day,home,away,h,a FROM results WHERE league=?", (league,)))
+    seasons.update(edition(league,date.fromisoformat(r[0])) for r in cached)
+    if season is None:
+        return {"seasons": sorted(seasons, reverse=True), "default":current, "notice":notice}
+    games = {}
+    for r in data[data.season==season].itertuples():
+        label = r.stage if isinstance(r.stage,str) and r.stage else round_label({"date":r.match_date})
+        games[r.match_date,r.home_team,r.away_team] = (label,[r.target_home_goals,r.target_away_goals])
+    for d,h,a,hg,ag in cached:
+        if edition(league,date.fromisoformat(d))==season:
+            games.setdefault((d,h,a),(round_label({"date":d}),[hg,ag]))
+    aliases = SPANISH_NAMES if league=="La Liga" else {}
+    results=[]
+    selected_feed=[]
+    for m in live:
+        d = date.fromisoformat(m["date"])
+        if league not in LEAGUES and edition(league,d)!=season:
+            continue
+        h,a = [aliases.get(m[k],m[k]) for k in ("team1","team2")]
+        key = m["date"],h,a
+        score=m.get("score")
+        if isinstance(score,dict):
+            score=score.get("ft")
+        if score is None:
+            score=games.get(key,(None,None))[1]
+        if d<today and score is None:
+            continue
+        label=round_label(m)
+        games[key]=(label,score)
+        selected_feed.append(m)
+        if score is not None and d<today:
+            results.append(dict(match_date=pd.Timestamp(d),home_team=h,away_team=a,target_home_goals=score[0],target_away_goals=score[1]))
+    record({"league":league,"fixtures":[]},results)
+    rounds=list(dict.fromkeys(games[k][0] for k in sorted(games)))
+    if week is None:
+        default=next((games[k][0] for k in sorted(games) if k[0]>=today.isoformat()), rounds[-1] if rounds else None)
+        return {"weeks":rounds,"default":default,"notice":notice}
+    keys=[k for k in sorted(games) if games[k][0]==week]
+    rows={}
+    past={k for k in keys if games[k][1] is not None}
+    if past:
+        for r in recent(league, game_keys=past)["matches"]:
+            rows[r["date"],r["home"],r["away"]]=r
+    if any(k[0]>today.isoformat() and games[k][1] is None for k in keys):
+        batch=[m for m in selected_feed if m.get("score") is not None or round_label(m)==week]
+        predicted=forecast(league,1,today,fetch=lambda *args:batch,cup_fetch=lambda *args:batch)
+        for r in predicted["fixtures"]:
+            identity=(r["date"],team_key(r["home"]),team_key(r["away"]))
+            for k in keys:
+                if (k[0],team_key(k[1]),team_key(k[2]))==identity:
+                    rows[k]=r
+    return {"notice":notice,"matches":[rows.get(k,dict(date=k[0],home=k[1],away=k[2],score=games[k][1],probabilities=None)) for k in keys]}
