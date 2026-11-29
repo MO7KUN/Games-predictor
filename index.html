@@ -24,8 +24,9 @@ function render(){
   const params=new URLSearchParams({league:el('league').value,season:el('season').value,week:el('week').value,date:f.date,home:f.home,away:f.away});
   const link=document.createElement('a');link.href='/match?'+params;title.append(link);
   link.addEventListener('click',()=>{try{sessionStorage.setItem('selectedFixture',JSON.stringify({query:params.toString(),fixture:f,at:Date.now()}))}catch{}});
-  link.textContent=f.home+(f.score?'  '+f.score.join(' – ')+'  ':' vs ')+f.away;
-  const day=document.createElement('time');day.textContent=f.date+(f.score?' · Final':' · Scheduled');
+  const score=f.final_score||f.score;
+  link.textContent=f.home+(score?'  '+score.join(' – ')+'  ':' vs ')+f.away;
+  const day=document.createElement('time');day.textContent=f.date+(score?' · Final':' · Scheduled');
   const left=document.createElement('div');left.append(day,title);
   if(f.probabilities){
    const p=f.probabilities;
@@ -33,7 +34,7 @@ function render(){
    const winner=document.createElement('strong');winner.textContent='Prediction · '+({H:f.home,D:'Draw',A:f.away}[pick]);
    const values=document.createElement('div');values.textContent='Home '+Math.round(100*p.H)+'% · Draw '+Math.round(100*p.D)+'% · Away '+Math.round(100*p.A)+'%';
    info.append(winner,values);
-   if(f.score){const source=document.createElement('small');source.textContent=f.issued?'Saved '+f.issued.slice(0,10)+' UTC':'Reconstructed pre-match forecast';info.append(source)}
+   if(score){const source=document.createElement('small');source.textContent=f.issued?'Saved '+f.issued.slice(0,10)+' UTC':'Reconstructed pre-match forecast';info.append(source)}
   }else info.textContent='Prediction unavailable';
   row.append(left,info);el('matches').append(row);
  }
@@ -49,7 +50,7 @@ async function load(level){
   if(!el('week').value){el('status').textContent=note||'No published games for this edition.';return}
   q.set('week',el('week').value);const data=await get();if(id!==version)return;
   matches=data.matches;options('game',['All games',...matches.map(f=>f.date+' · '+f.home+' vs '+f.away)]);
-  el('status').textContent=[matches.length+' games',data.notice||note].filter(Boolean).join(' · ');render();
+  el('status').textContent=[matches.length+(matches.length===1?' game':' games'),data.notice||note].filter(Boolean).join(' · ');render();
  }catch(e){if(id===version)el('status').textContent=e.message}
 }
 ['league','season','week'].forEach((key,i)=>el(key).onchange=()=>{initial.delete('season');initial.delete('week');load(i)});el('game').onchange=render;load(0);

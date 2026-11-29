@@ -1,5 +1,6 @@
 """Optional match-sheet, availability and discipline evidence for the match page."""
 import csv
+import gzip
 import io
 import json
 import os
@@ -51,7 +52,8 @@ def read(url, key=None):
     if key:
         headers["x-apisports-key"] = key
     with urlopen(Request(url, headers=headers), timeout=8) as response:
-        return response.read()
+        body = response.read()
+        return gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body
 
 
 @lru_cache(maxsize=256)
@@ -90,6 +92,9 @@ def api_football(league, day, home, away, details):
     complete = fixture["status"]["short"] in {"FT", "AET", "PEN"}
     if complete and all(isinstance(event["goals"].get(s), int) for s in SIDES):
         details.setdefault("score", [event["goals"][s] for s in SIDES])
+    penalties = (event.get("score") or {}).get("penalty") or {}
+    if fixture["status"]["short"] == "PEN" and all(isinstance(penalties.get(s), int) for s in SIDES):
+        details.setdefault("shootout", [penalties[s] for s in SIDES])
     side_for = {event["teams"][s]["id"]: s for s in SIDES}
     with ThreadPoolExecutor(max_workers=2) as pool:
         full = pool.submit(api, "fixtures", id=fixture["id"])

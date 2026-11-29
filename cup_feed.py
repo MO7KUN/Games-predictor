@@ -1,5 +1,6 @@
 """Convert ESPN soccer scoreboards into fixtures and regulation-time results."""
 import csv
+import gzip
 import io
 import json
 import re
@@ -41,10 +42,15 @@ def scoreboard_matches(payload):
                 match["round"] = game["series"]["title"]
             if kind in {"STATUS_SCHEDULED", "STATUS_TIME_TBD"}:
                 matches.append(match)
-            elif kind in {"STATUS_FINAL", "STATUS_FULL_TIME"} and status.get("period") == 2:
+            elif status.get("type", {}).get("completed") or kind in {"STATUS_FINAL", "STATUS_FULL_TIME"}:
                 scores = [str(sides[k].get("score", "")) for k in ("home", "away")]
                 if all(s.isdecimal() for s in scores):
-                    match["score"] = list(map(int, scores))
+                    match["final_score"] = list(map(int, scores))
+                    if status.get("period") == 2:
+                        match["score"] = match["final_score"]
+                    penalties = [str(sides[k].get("shootoutScore", "")) for k in ("home", "away")]
+                    if all(s.isdecimal() for s in penalties):
+                        match["shootout"] = list(map(int, penalties))
                     matches.append(match)
     return matches
 
@@ -64,7 +70,8 @@ def read_scoreboard(competition, start, stop):
            f"?dates={start:%Y%m%d}-{stop:%Y%m%d}&limit=1000")
     req = Request(url, headers={"Accept": "application/json", "User-Agent": "Games-predictor/1.0"})
     with urlopen(req, timeout=10) as response:
-        return scoreboard_matches(json.load(response))
+        raw = response.read()
+        return scoreboard_matches(json.loads(gzip.decompress(raw) if raw.startswith(b"\x1f\x8b") else raw))
 
 
 def archive_fixtures(competition, today):
@@ -105,13 +112,15 @@ def fetch_cup(competition, today, end, limit=1):
                 break
             start = stop + timedelta(days=1)
     except (OSError, ValueError, KeyError):
-        if not matches and competition not in CLUB_ARCHIVES:
-            raise
+        pass  # A recent-results request may still succeed.
     if not matches and competition in CLUB_ARCHIVES:
-        matches = archive_fixtures(competition, today)
-    if matches:
         try:
-            matches.extend(read_scoreboard(competition, today-timedelta(days=90), today))
+            matches = archive_fixtures(competition, today)
         except (OSError, ValueError, KeyError):
-            pass  # A results-feed outage still permits forecasts from the archived history.
+            pass
+    try:
+        matches.extend(read_scoreboard(competition, today-timedelta(days=90), today))
+    except (OSError, ValueError, KeyError):
+        if not matches:
+            raise
     return matches

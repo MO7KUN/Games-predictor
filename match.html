@@ -35,10 +35,11 @@ function renderForecast(){
 function listOrNote(items,empty){if(!items?.length)return node('p',empty,'muted');
  const list=node('ul');for(const item of items)list.append(node('li',item));return list}
 function header(){
- const final=detail.score||fixture.score;
+ const final=detail.score||fixture.final_score||fixture.score;
  const status=detail.status||(final?'Finished':q.get('date')<new Date().toISOString().slice(0,10)?'Result unavailable':'Scheduled');
- $('score').textContent=final?(detail.score?'Final score':'Regulation score')+' · '+final.join(' – ')+' · '+status:status;
- if(detail.shootout&&Array.isArray(detail.shootout))$('score').append(document.createTextNode(' · Penalties '+detail.shootout.join(' – ')+(detail.shootout_winner?' · '+detail.shootout_winner+' win on penalties':'')));
+ $('score').textContent=final?((detail.score||fixture.final_score)?'Final score':'Regulation score')+' · '+final.join(' – ')+' · '+status:status;
+ const penalties=detail.shootout||fixture.shootout;
+ if(Array.isArray(penalties))$('score').append(document.createTextNode(' · Penalties '+penalties.join(' – ')+(detail.shootout_winner?' · '+detail.shootout_winner+' win on penalties':'')));
  const date=detail.kickoff||fixture.kickoff;
  if(date&&/(Z|[+-]\d\d:\d\d)$/i.test(date)&&!isNaN(Date.parse(date))){
   $('when').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(date));
@@ -66,12 +67,12 @@ function renderDetails(){
  const c=detail.referee_cards;
  ref.append(node('p',c?'Yellow cards per game · '+Number(c.yellow).toFixed(2)+'   |   Red cards per game · '+Number(c.red).toFixed(2):'Yellow and red cards per game · unavailable'));
  if(c)ref.append(node('small',c.games+' completed matches · '+c.source));target.append(ref);
- if(detail.score||fixture.score||detail.goals?.length||detail.statistics?.length||detail.ratings?.home?.length||detail.ratings?.away?.length){
+ if(detail.score||fixture.final_score||fixture.score||detail.goals?.length||detail.statistics?.length||detail.ratings?.home?.length||detail.ratings?.away?.length){
   const goals=block('Goals and assists'), events=detail.goals||[];
   if(events.length){const list=node('ol');for(const g of events){
    const item=node('li');item.append(node('strong',[g.minute,g.scorer||'Scorer unavailable'].filter(Boolean).join(' · ')),document.createTextNode(' · '+(names[g.team]||g.team||'Team unavailable')+(g.assist?' · Assist by '+g.assist:' · No assist recorded')));
    list.append(item)}goals.append(list);
-  }else goals.append(node('p',(detail.score||fixture.score)?.every(n=>n===0)?'No goals scored.':'Scorer and assist data unavailable.','muted'));
+  }else goals.append(node('p',(detail.score||fixture.final_score||fixture.score)?.every(n=>n===0)?'No goals scored.':'Scorer and assist data unavailable.','muted'));
   target.append(goals);
   const stats=block('Match statistics');
   if(detail.statistics?.length){const table=node('table'),head=table.createTHead().insertRow();
@@ -90,7 +91,7 @@ function renderMedia(){
   const col=node('div');col.append(node('h3',title));const list=node('ul',undefined,'sources'),seen=new Set();
   for(const item of [...(detail[key]||[]),...(coverage[key]||[])]){if(seen.has(item.url))continue;
    const a=external(item.title,item.url);if(a){seen.add(item.url);const li=node('li');li.append(a);if(item.by)li.append(node('small',' · @'+item.by));list.append(li)}}
-  col.append(list.children.length?list:node('p',coverage.loaded?'No matching coverage available.':'Loading coverage…','muted'));
+  col.append(list.children.length?list:node('p',coverage[key+'_unavailable']?'Coverage feed unavailable.':coverage.loaded?'No matching coverage available.':'Loading coverage…','muted'));
   if(coverage[search]){const a=external(key==='articles'?'Search news for this match':'Search Bluesky for this match',coverage[search]);if(a)col.append(a)}box.append(col);
  }
 }
@@ -106,7 +107,7 @@ async function start(){
  }).catch(()=>{if(!fixture.home)$('forecast').textContent='Forecast unavailable for this fixture.'});
  const enriched=get('/api/match',q).then(data=>{detail=data;renderDetails();renderMedia();$('match-note').textContent=''}).catch(()=>{
   renderDetails();$('match-note').textContent='The match data feed is unavailable.'});
- const mentions=get('/api/media',q).then(data=>{coverage=data}).catch(()=>{}).finally(()=>{coverage.loaded=true;renderMedia()});
+ const mentions=get('/api/media',q).then(data=>{coverage=data}).catch(()=>{coverage.articles_unavailable=coverage.social_unavailable=true}).finally(()=>{coverage.loaded=true;renderMedia()});
  await Promise.all([base,enriched,mentions]);
 }
 if(names.home&&names.away&&q.get('date')&&q.get('week'))start();else{document.querySelector('main').replaceChildren(node('h1','Fixture unavailable'),Object.assign(node('a','Browse gameweeks'),{href:'/'}))}

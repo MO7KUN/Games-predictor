@@ -6,7 +6,7 @@ from time import time
 import pandas as pd
 
 from competitions import LEAGUES
-from cup_feed import fetch_cup, round_label, team_key
+from cup_feed import fetch_cup, read_scoreboard, round_label, team_key
 from match_history import recent, connect, record
 from predictor import ROOT
 from upcoming import forecast, fetch_season, SPANISH_NAMES
@@ -32,6 +32,12 @@ def archive():
 def feed(league, season, day, refresh):
     if league in LEAGUES:
         return fetch_season(league, int(season[:4]))
+    if season != edition(league, day) and int(season[:4]) < day.year:
+        rows = archive()
+        dates = rows.loc[(rows.competition == league) & (rows.season == season), "match_date"]
+        if not dates.empty:
+            start, stop = date.fromisoformat(dates.min()), date.fromisoformat(dates.max())
+            return read_scoreboard(league, start, stop)
     return fetch_cup(league, day, day+timedelta(days=1461), 10000)
 
 
@@ -54,7 +60,11 @@ def gameweeks(league, season=None, week=None):
         cached = list(con.execute("SELECT day,home,away,h,a FROM results WHERE league=?", (league,)))
     seasons.update(edition(league,date.fromisoformat(r[0])) for r in cached)
     if season is None:
-        return {"seasons": sorted(seasons, reverse=True), "default":current, "notice":notice}
+        default = current
+        if league in TOURNAMENTS and current not in set(data.season):
+            upcoming = sorted(m["date"] for m in live if m["date"] >= today.isoformat())
+            default = edition(league, date.fromisoformat(upcoming[0])) if upcoming else max(data.season, default=current)
+        return {"seasons": sorted(seasons, reverse=True), "default": default, "notice": notice}
     games = {}
     for r in data[data.season==season].itertuples():
         label = r.stage if isinstance(r.stage,str) and r.stage else round_label({"date":r.match_date})
@@ -66,22 +76,26 @@ def gameweeks(league, season=None, week=None):
     results=[]
     selected_feed=[]
     metadata = {}
+    from espn_match import identity as club_identity
+    archived_keys = {(k[0], club_identity(k[1]), club_identity(k[2])): k for k in games}
     for m in live:
         d = date.fromisoformat(m["date"])
-        if league not in LEAGUES and edition(league,d)!=season:
-            continue
         h,a = [aliases.get(m[k],m[k]) for k in ("team1","team2")]
-        key = m["date"],h,a
+        existing = archived_keys.get((m["date"], club_identity(h), club_identity(a)))
+        if league not in LEAGUES and edition(league,d)!=season and not existing:
+            continue
+        key = existing or (m["date"],h,a)
+        _, h, a = key
         score=m.get("score")
         if isinstance(score,dict):
             score=score.get("ft")
         if score is None:
             score=games.get(key,(None,None))[1]
-        if d<today and score is None:
+        if d<today and score is None and not m.get("final_score"):
             continue
-        label=round_label(m)
+        label=games[key][0] if existing and not m.get("round") else round_label(m)
         games[key]=(label,score)
-        metadata[key] = {k: m[k] for k in ("kickoff", "stadium") if m.get(k)}
+        metadata[key] = {k: m[k] for k in ("kickoff", "stadium", "final_score", "shootout") if m.get(k)}
         selected_feed.append(m)
         if score is not None and d<today:
             results.append(dict(match_date=pd.Timestamp(d),home_team=h,away_team=a,target_home_goals=score[0],target_away_goals=score[1]))

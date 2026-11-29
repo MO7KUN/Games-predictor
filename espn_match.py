@@ -18,6 +18,7 @@ ESPN_CODES = {**CUP_CODES, "Premier League": "eng.1", "La Liga": "esp.1",
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 SIDES = ("home", "away")
 ALIASES = [
+    ("Sport Lisboa e Benfica", "SL Benfica", "Benfica"),
     ("1899 Hoffenheim", "TSG 1899 Hoffenheim", "TSG Hoffenheim", "Hoffenheim"),
     ("1. FSV Mainz 05", "Mainz 05", "Mainz"),
     ("Bayern München", "Bayern Munich"), ("Bor. Mönchengladbach", "Borussia Monchengladbach"),

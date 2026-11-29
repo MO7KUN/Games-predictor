@@ -1,4 +1,5 @@
 """Match-related coverage within a bounded window around kickoff."""
+import gzip
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -23,7 +24,8 @@ def media(day, home, away):
     def read(url):
         request = Request(url, headers={"User-Agent": "Games-predictor/1.0"})
         with urlopen(request, timeout=4) as response:
-            return response.read(1000000)
+            body = response.read(1000000)
+            return gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body
 
     def news():
         root = ET.fromstring(read("https://news.google.com/rss/search?" + news_query))
@@ -51,4 +53,5 @@ def media(day, home, away):
                 result[key] = task.result()
             except (OSError, ValueError, ET.ParseError):
                 result[key] = []
+                result[key + "_unavailable"] = True
     return result
