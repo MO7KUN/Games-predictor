@@ -203,6 +203,7 @@ def details(event, game, data):
     ids = {v: k for k, v in team_ids.items()}
     info = data.get("gameInfo") or {}
     result = {"event_id": event_id, "team_ids": team_ids, "status": status.get("description"),
+              "crests": {side: row["team"]["logo"] for side, row in sides.items() if row["team"].get("logo")},
               "state": status.get("state"),
               "stadium": (info.get("venue") or game.get("venue") or {}).get("fullName")}
     stamp = game.get("date") or event.get("date", "")

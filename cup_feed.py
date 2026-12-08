@@ -34,6 +34,7 @@ def scoreboard_matches(payload):
             status = game.get("status") or event.get("status", {})
             kind = status.get("type", {}).get("name")
             match = dict(date=(game.get("date") or event["date"])[:10], team1=teams[0], team2=teams[1])
+            match["crests"] = {side: row["team"]["logo"] for side, row in sides.items() if row["team"].get("logo")}
             if game.get("timeValid", True) and kind != "STATUS_TIME_TBD":
                 match["kickoff"] = game.get("date") or event["date"]
             match["stadium"] = (game.get("venue") or {}).get("fullName")

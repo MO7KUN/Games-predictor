@@ -9,7 +9,7 @@
 <p id="match-note" role="status">Loading match details…</p>
 <nav id="tabs" class="tabs" aria-label="Match sections"><button data-view="overview" aria-pressed="true">Overview</button><button data-view="lineups" aria-pressed="false">Lineups</button><button data-view="stats" aria-pressed="false">Statistics</button><button data-view="media" aria-pressed="false">Coverage</button></nav>
 <div id="details"></div><section class="block" id="media-block" hidden><h2>Match coverage</h2><div class="coverage" id="media"></div></section>
-</main><script>
+</main><footer class="site-footer"><img src="/ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer><script>
 'use strict';
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search), names={home:q.get('home'),away:q.get('away')};
@@ -44,7 +44,7 @@ function header(){
  const title=$('title');title.className='duel';title.replaceChildren();
  for(const [index,name] of [names.home,names.away].entries()){
   if(index){const middle=node('span',final?final.join(' – '):'vs','duel-score');title.append(middle)}
-  const team=node('span',undefined,'duel-team');team.append(teamMark(name),node('span',name));title.append(team);
+  const team=node('span',undefined,'duel-team');team.append(crestImage(detail.crests?.[sides[index]] || fixture.crests?.[sides[index]]),node('span',name));title.append(team);
  }
  const status=detail.status||(final?'Finished':q.get('date')<new Date().toISOString().slice(0,10)?'Result unavailable':'Scheduled');
  $('score').textContent=final?((detail.score||fixture.final_score)?'Final score':'Regulation score')+' · '+status:status;
@@ -111,7 +111,7 @@ function renderMedia(){
 }
 async function get(path,params){const res=await fetch(path+'?'+params);if(!res.ok)throw Error();return res.json()}
 async function start(){
- $('back').href='/?'+round;$('round').textContent=[...round.values()].join(' · ');
+ $('back').href='/?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
  $('title').textContent=names.home+' vs '+names.away;document.title=$('title').textContent+' · Games predictor';
  renderDetails();renderMedia();
  try{const saved=JSON.parse(sessionStorage.getItem('selectedFixture'));if(saved?.query===q.toString()&&Date.now()-saved.at<300000){fixture=saved.fixture;renderForecast();header()}}catch{}

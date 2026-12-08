@@ -9,14 +9,36 @@ function probabilityBar(p) {
   }
   return bar;
 }
-function teamMark(name){
-  const mark=document.createElement('span');
-  mark.className='crest';
-  mark.setAttribute('aria-hidden','true');
-  const words=name.split(/\s+/).filter(w=>!['FC','CF','AC'].includes(w));
-  mark.textContent=(words.length>1?words[0][0]+words[1][0]:name.slice(0,2)).toUpperCase();
-  let hue=0;
-  for(const letter of name)hue=(hue*31+letter.codePointAt(0))%360;
-  mark.style.setProperty('--hue',hue);
-  return mark;
+const competitionLogos = {
+  "UEFA Champions League": "2.png",
+  "UEFA Europa League": "2310.png",
+  "UEFA Conference League": "20296.png",
+  "UEFA Nations League": "2395.png",
+  "UEFA EURO": "74.png",
+  "FIFA World Cup": "4.png",
+  "AFCON": "76.png",
+  "FA Cup": "40.png",
+  "Carabao Cup": "41.png",
+  "Copa del Rey": "80.png",
+  "Coppa Italia": "2192.png",
+  "Coupe de France": "182.png",
+  "Premier League": "23.png",
+  "La Liga": "15.png",
+  "Serie A": "12.png",
+  "Bundesliga": "10.png",
+  "Ligue 1": "9.png"
+};
+function crestImage(url) {
+  if (!url) return document.createDocumentFragment();
+  const img = document.createElement('img');
+  img.className = 'crest';
+  img.alt = '';
+  img.decoding = 'async';
+  img.addEventListener('error', () => img.remove(), {once:true});
+  img.src = url;
+  return img;
+}
+function competitionMark(league) {
+  const file = competitionLogos[league];
+  return crestImage(file && 'https://a.espncdn.com/i/leaguelogos/soccer/500/' + file);
 }

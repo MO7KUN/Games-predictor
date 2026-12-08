@@ -8,6 +8,7 @@ import json
 
 import pandas as pd
 
+from crests import fixture_crests
 from competitions import LEAGUES
 from cup_feed import fetch_cup, read_scoreboard, round_label, team_key
 from match_history import recent, connect, record
@@ -175,7 +176,7 @@ def gameweeks(league, season=None, week=None):
         if label == "Knockout Round Playoffs" and has_playoffs:
             label = "Playoffs"
         games[key]=(label,score)
-        metadata[key] = {k: m[k] for k in ("kickoff", "stadium", "final_score", "shootout") if m.get(k)}
+        metadata[key] = {k: m[k] for k in ("kickoff", "stadium", "final_score", "shootout", "crests") if m.get(k)}
         selected_feed.append({**m, "round": label})
         if score is not None and d<today:
             results.append(dict(match_date=pd.Timestamp(d),home_team=h,away_team=a,target_home_goals=score[0],target_away_goals=score[1]))
@@ -211,5 +212,7 @@ def gameweeks(league, season=None, week=None):
         if key in saved:
             issued, probabilities = saved[key]
             row = {**row, "issued": issued, "probabilities": probabilities}
-        matches.append({**row, **metadata.get(key, {})})
+        match = {**row, **metadata.get(key, {})}
+        match["crests"] = fixture_crests(league, key[1], key[2], match.get("crests"))
+        matches.append(match)
     return {"notice": notice, "matches": matches}

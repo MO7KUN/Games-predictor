@@ -5,6 +5,7 @@ from time import time
 
 import espn_match
 import statsbomb_match
+from crests import fixture_crests
 from gameweeks import archive
 from match_evidence import supplement
 
@@ -16,6 +17,7 @@ def primary(league, day, home, away, refresh):
                 & (data.home_team == home) & (data.away_team == away)]
     row = rows.iloc[0].dropna() if not rows.empty else {}
     result = espn_match.enrich(league, day, home, away)
+    result["crests"] = fixture_crests(league, home, away, result.get("crests"))
     for key, column in (("stadium", "observed_stadium"), ("referee", "observed_referee"),
                         ("location", "observed_ground_or_location")):
         if column in row and not result.get(key):

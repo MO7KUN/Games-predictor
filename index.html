@@ -3,7 +3,7 @@
 <div class="controls"><label class="mobile-league">Competition<select id="league"><optgroup label="Domestic leagues"><option>La Liga</option><option>Premier League</option><option>Serie A</option><option>Bundesliga</option><option>Ligue 1</option></optgroup><optgroup label="International club competitions"><option>UEFA Champions League</option><option>UEFA Europa League</option><option>UEFA Conference League</option></optgroup><optgroup label="National team tournaments"><option>UEFA Nations League</option><option>UEFA EURO</option><option>FIFA World Cup</option><option>AFCON</option></optgroup><optgroup label="Domestic cups"><option>FA Cup</option><option>Carabao Cup</option><option>Copa del Rey</option><option>Coppa Italia</option><option>Coupe de France</option></optgroup></select></label>
 <label>Season / edition<select id="season"></select></label><label>Gameweek / round<select id="week"></select></label>
 <label>Game<select id="game"></select></label></div><p role="status" id="status"></p>
-<section class="panel fixtures" id="matches" aria-label="Fixtures"></section><footer class="note">Predictions for regulation time · Home / Draw / Away</footer></div></main>
+<section class="panel fixtures" id="matches" aria-label="Fixtures"></section><footer class="note">Predictions for regulation time · Home / Draw / Away</footer></div></main><footer class="site-footer"><img src="/ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer>
 <script>
 const el=id=>document.getElementById(id);
 const initial=new URLSearchParams(location.search);
@@ -14,14 +14,11 @@ function options(id,items,preferred){
  if(items.includes(preferred))select.value=preferred;
  select.disabled=!items.length;
 }
-const flags=['🇪🇸','🇬🇧','🇮🇹','🇩🇪','🇫🇷','🇪🇺','🇪🇺','🇪🇺','🇪🇺','🇪🇺','🌍','🌍','🇬🇧','🇬🇧','🇪🇸','🇮🇹','🇫🇷'];
-let flagIndex=0;
 for(const group of el('league').children){
  const heading=document.createElement('h3');heading.textContent=group.label;el('rail').append(heading);
  for(const option of group.children){
-  const button=document.createElement('button'),flag=document.createElement('span');
-  flag.className='flag';flag.textContent=flags[flagIndex++];flag.setAttribute('aria-hidden','true');
-  button.append(flag,option.text);button.value=option.value;
+  const button=document.createElement('button');
+  button.append(competitionMark(option.value),option.text);button.value=option.value;
   button.onclick=()=>{el('league').value=button.value;el('league').dispatchEvent(new Event('change'))};
   el('rail').append(button);
  }
@@ -35,7 +32,7 @@ function matchLink(f){
  pair.className='pair';
  for(const [i,name] of [f.home,f.away].entries()){
   const club=document.createElement('div'),value=document.createElement('b');club.className='club';
-  value.textContent=score?score[i]:'';club.append(teamMark(name),name,value);pair.append(club);
+  value.textContent=score?score[i]:'';club.append(crestImage(f.crests?.[i===0?'home':'away']),name,value);pair.append(club);
  }
  const outlook=document.createElement('div');outlook.className='outlook';
  if(f.probabilities){
@@ -59,7 +56,7 @@ function render(){
  }
 }
 async function load(level){
- el('competition-title').textContent=el('league').value;
+ el('competition-title').replaceChildren(competitionMark(el('league').value),el('league').value);
  for(const button of el('rail').querySelectorAll('button'))button.setAttribute('aria-pressed',button.value===el('league').value);
  const id=++version,q=new URLSearchParams({league:el('league').value});let note='';
  async function get(){const response=await fetch('/api/gameweeks?'+q);if(!response.ok)throw Error('Could not load gameweeks.');return response.json()}
