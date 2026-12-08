@@ -6,6 +6,8 @@ import json
 import re
 import unicodedata
 from datetime import date, timedelta
+from functools import lru_cache
+from time import time
 from urllib.request import Request, urlopen
 
 from competitions import CUP_CODES
@@ -40,6 +42,11 @@ def scoreboard_matches(payload):
                 match["round"] = f"Matchweek {week['number']}"
             elif isinstance(game.get("series"), dict) and game["series"].get("title"):
                 match["round"] = game["series"]["title"]
+            slug = (event.get("season") or {}).get("slug", "")
+            if slug:
+                match["phase"] = slug
+            if not match.get("round") and slug and slug not in {"regular-season", "league-phase", "group-stage"}:
+                match["round"] = slug.replace("-", " ").title()
             if kind in {"STATUS_SCHEDULED", "STATUS_TIME_TBD"}:
                 matches.append(match)
             elif status.get("type", {}).get("completed") or kind in {"STATUS_FINAL", "STATUS_FULL_TIME"}:
@@ -65,14 +72,24 @@ CLUB_ARCHIVES = {
 NATIONAL = {"AFCON", "UEFA EURO", "FIFA World Cup", "UEFA Nations League"}
 
 
-def read_scoreboard(competition, start, stop):
+@lru_cache(maxsize=128)
+def scoreboard_year(competition, year, refresh):
     url = (f"https://site.api.espn.com/apis/site/v2/sports/soccer/{CUP_CODES[competition]}/scoreboard"
-           f"?dates={start:%Y%m%d}-{stop:%Y%m%d}&limit=1000")
+           f"?dates={year}&limit=1000")
     req = Request(url, headers={"Accept": "application/json", "User-Agent": "Games-predictor/1.0"})
-    with urlopen(req, timeout=10) as response:
+    with urlopen(req, timeout=12) as response:
         raw = response.read()
         return scoreboard_matches(json.loads(gzip.decompress(raw) if raw.startswith(b"\x1f\x8b") else raw))
 
+
+def read_scoreboard(competition, start, stop):
+    first, last = start.isoformat(), stop.isoformat()
+    matches = []
+    for year in range(start.year, stop.year + 1):
+        refresh = int(time() // 900) if year >= date.today().year else 0
+        matches.extend(m for m in scoreboard_year(competition, year, refresh)
+                       if first <= m["date"] <= last)
+    return matches
 
 def archive_fixtures(competition, today):
     year = today.year - int(today.month < 7)

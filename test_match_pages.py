@@ -51,3 +51,32 @@ class MatchPageRegressionTests(unittest.TestCase):
         summary.assert_called_once_with("La Liga", "past")
         self.assertEqual(len(starters), 11)
         self.assertEqual(squad, starters)
+
+    def test_scoreboard_reads_both_calendar_years_and_clips_to_season(self):
+        from cup_feed import read_scoreboard
+        with patch("cup_feed.scoreboard_year", side_effect=[
+                [{"date": "2024-06-01"}, {"date": "2024-09-17"}],
+                [{"date": "2025-05-31"}, {"date": "2025-09-01"}]]) as source:
+            matches = read_scoreboard("UEFA Champions League", date(2024, 7, 1), date(2025, 6, 30))
+        self.assertEqual([m["date"] for m in matches], ["2024-09-17", "2025-05-31"])
+        self.assertEqual([c.args[1] for c in source.call_args_list], [2024, 2025])
+
+    def test_round_survives_missing_results_and_provider_outage(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from gameweeks import gameweeks
+        row = {"date": "2024-10-01", "team1": "Example A", "team2": "Example B", "round": "Matchday 8"}
+        with TemporaryDirectory() as folder, patch("match_history.DB", Path(folder) / "test.db"):
+            with patch("gameweeks.feed", return_value=[row]):
+                result = gameweeks("La Liga", "2024-25", "Matchday 8")
+            self.assertEqual(result["matches"][0]["home"], "Example A")
+            with patch("gameweeks.feed", side_effect=OSError()):
+                self.assertIn("Matchday 8", gameweeks("La Liga", "2024-25")["weeks"])
+
+    def test_complete_uefa_rounds_are_numbered_and_partial_round_is_not_guessed(self):
+        from gameweeks import league_matchdays
+        rows = [(day, f"H{i}", f"A{i}") for day in ("2024-09-17", "2024-10-01")
+                for i in range(18)]
+        rows.append(("2024-10-22", "H0", "A1"))
+        self.assertEqual(league_matchdays(rows),
+                         {"2024-09-17": "League, Matchday 1", "2024-10-01": "League, Matchday 2"})

@@ -31,7 +31,7 @@ function matchLink(f){
  const link=document.createElement('a');link.className='fixture';link.href='/match?'+params;
  link.addEventListener('click',()=>{try{sessionStorage.setItem('selectedFixture',JSON.stringify({query:params.toString(),fixture:f,at:Date.now()}))}catch{}});
  const score=f.final_score||f.score,clock=document.createElement('span'),pair=document.createElement('div');
- clock.className='clock';clock.textContent=score?'FT':f.kickoff?new Date(f.kickoff).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'Scheduled';
+ clock.className='clock';clock.textContent=score?'FT':f.date<new Date().toISOString().slice(0,10)?'Result pending':f.kickoff?new Date(f.kickoff).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'Scheduled';
  pair.className='pair';
  for(const [i,name] of [f.home,f.away].entries()){
   const club=document.createElement('div'),value=document.createElement('b');club.className='club';
