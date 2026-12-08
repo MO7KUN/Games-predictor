@@ -43,16 +43,18 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in assets:
             self.send_body(200, assets[url.path], Path(__file__).with_name(url.path[1:]).read_bytes())
             return
-        if url.path == "/match":
-            self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("match.html").read_bytes())
-            return
-        if url.path in {"/", "/past-games"}:
-            self.send_body(200, "text/html; charset=utf-8", Path(__file__).with_name("index.html").read_bytes())
+        params = parse_qs(url.query)
+        pages = {"/match": "match.html", "/match-centre": "index.html", "/past-games": "index.html"}
+        if url.path == "/":
+            has_round = any(key in params for key in ("league", "season", "week"))
+            pages["/"] = "index.html" if has_round else "landing.html"
+        if url.path in pages:
+            page = Path(__file__).with_name(pages[url.path])
+            self.send_body(200, "text/html; charset=utf-8", page.read_bytes())
             return
         if url.path not in {"/api/forecasts", "/api/history", "/api/gameweeks", "/api/match", "/api/match/primary", "/api/media"}:
             self.send_error(404)
             return
-        params = parse_qs(url.query)
         league = params.get("league", ["La Liga"])[0]
         limit = params.get("matchweeks", ["1"])[0]
         if league not in COMPETITIONS or not (limit.isascii() and limit.isdigit() and len(limit) <= 2 and 1 <= int(limit) <= 6):

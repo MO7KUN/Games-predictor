@@ -30,3 +30,15 @@ body {
 #round {justify-content:center}
 .site-footer {display:flex;align-items:center;justify-content:center;gap:15px;padding:18px;text-align:center;background:var(--glass);border-top:1px solid var(--border);color:var(--muted);font-size:.82rem}
 .site-footer img {object-fit:contain}
+
+.landing {display:grid;align-content:start;gap:clamp(28px,5vw,52px)}
+.welcome {padding:clamp(28px,6vw,70px)}
+.welcome h1 {font-size:clamp(2.45rem,6.3vw,5rem);line-height:1.01}
+.welcome p {max-width:54ch;margin:20px 0 24px;line-height:1.65}
+.enter-centre {display:inline-flex;align-items:center;gap:18px;padding:12px 18px;border-radius:8px;background:var(--paper);color:var(--oxblood);font-weight:750;text-decoration:none}
+.enter-centre:hover {background:var(--rose)}
+.landing h2 {font-size:clamp(1.45rem,3vw,2rem)}
+.landing-intro {margin:6px 0 18px;color:var(--muted);max-width:70ch}
+.competition-directory {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:8px}
+.competition-directory a {display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);background:var(--glass);border-radius:10px;color:var(--paper);text-decoration:none;font-weight:600}
+.competition-directory a:hover {background:var(--slate);border-color:var(--rose)}

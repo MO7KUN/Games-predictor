@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Match details · Games predictor</title>
 <link rel="stylesheet" href="/scoreboard.css"><script src="/score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="/"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell">
-<a class="back" id="back" href="/">All games in this round</a>
+<a class="back" id="back" href="/match-centre">All games in this round</a>
 <section class="hero match-hero"><i class="pitch" aria-hidden="true"></i><p class="eyebrow" id="round"></p><h1 id="title">Match details</h1>
 <p id="score"></p><p id="when"></p><p id="venue"></p></section>
 <section class="forecast"><h2>Pre-match prediction</h2><div id="forecast" role="status">Loading forecast…</div></section>
@@ -111,7 +111,7 @@ function renderMedia(){
 }
 async function get(path,params){const res=await fetch(path+'?'+params);if(!res.ok)throw Error();return res.json()}
 async function start(){
- $('back').href='/?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
+ $('back').href='/match-centre?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
  $('title').textContent=names.home+' vs '+names.away;document.title=$('title').textContent+' · Games predictor';
  renderDetails();renderMedia();
  try{const saved=JSON.parse(sessionStorage.getItem('selectedFixture'));if(saved?.query===q.toString()&&Date.now()-saved.at<300000){fixture=saved.fixture;renderForecast();header()}}catch{}
