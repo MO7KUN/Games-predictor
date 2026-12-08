@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Explore football forecasts, team sheets and results by competition and gameweek.">
   <title>Games predictor · Football predictions and match analysis</title>
-  <link rel="stylesheet" href="/scoreboard.css">
-  <script src="/score-ui.js" defer></script>
+  <link rel="stylesheet" href="./scoreboard.css">
+  <script src="./score-ui.js" defer></script>
 </head>
 <body>
   <header class="top"><div class="top-inner">
-    <a class="brand" href="/"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span>
+    <a class="brand" href="./"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span>
   </div></header>
   <main class="shell landing">
     <section class="hero welcome" aria-labelledby="welcome-title">
       <i class="pitch" aria-hidden="true"></i>
       <h1 id="welcome-title">Football predictions<br>by gameweek</h1>
       <p>See the chances of a home win, draw or away win before kick-off. After the final whistle, compare the forecast with the score, scorers and match statistics.</p>
-      <a class="enter-centre" href="/match-centre">Open match centre <span aria-hidden="true">→</span></a>
+      <a class="enter-centre" href="./match-centre">Open match centre <span aria-hidden="true">→</span></a>
     </section>
     <section aria-labelledby="choose-title">
       <h2 id="choose-title">Choose a competition</h2>
@@ -26,13 +26,13 @@
       <noscript><p>Enable JavaScript to browse competitions and load match forecasts.</p></noscript>
     </section>
   </main>
-  <footer class="site-footer"><img src="/ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer>
+  <footer class="site-footer"><img src="./ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const directory = document.getElementById('directory');
       for (const league of Object.keys(competitionLogos).sort()) {
         const link = document.createElement('a');
-        link.href = '/match-centre?' + new URLSearchParams({league});
+        link.href = './match-centre?' + new URLSearchParams({league});
         link.append(competitionMark(league), league);
         directory.append(link);
       }

@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Match details · Games predictor</title>
-<link rel="stylesheet" href="/scoreboard.css"><script src="/score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="/"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell">
-<a class="back" id="back" href="/match-centre">All games in this round</a>
+<link rel="stylesheet" href="./scoreboard.css"><script src="./score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="./"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell">
+<a class="back" id="back" href="./match-centre">All games in this round</a>
 <section class="hero match-hero"><i class="pitch" aria-hidden="true"></i><p class="eyebrow" id="round"></p><h1 id="title">Match details</h1>
 <p id="score"></p><p id="when"></p><p id="venue"></p></section>
 <section class="forecast"><h2>Pre-match prediction</h2><div id="forecast" role="status">Loading forecast…</div></section>
 <p id="match-note" role="status">Loading match details…</p>
 <nav id="tabs" class="tabs" aria-label="Match sections"><button data-view="overview" aria-pressed="true">Overview</button><button data-view="lineups" aria-pressed="false">Lineups</button><button data-view="stats" aria-pressed="false">Statistics</button><button data-view="media" aria-pressed="false">Coverage</button></nav>
 <div id="details"></div><section class="block" id="media-block" hidden><h2>Match coverage</h2><div class="coverage" id="media"></div></section>
-</main><footer class="site-footer"><img src="/ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer><script>
+</main><footer class="site-footer"><img src="./ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer><script>
 'use strict';
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search), names={home:q.get('home'),away:q.get('away')};
@@ -111,25 +111,25 @@ function renderMedia(){
 }
 async function get(path,params){const res=await fetch(path+'?'+params);if(!res.ok)throw Error();return res.json()}
 async function start(){
- $('back').href='/match-centre?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
+ $('back').href='./match-centre?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
  $('title').textContent=names.home+' vs '+names.away;document.title=$('title').textContent+' · Games predictor';
  renderDetails();renderMedia();
  try{const saved=JSON.parse(sessionStorage.getItem('selectedFixture'));if(saved?.query===q.toString()&&Date.now()-saved.at<300000){fixture=saved.fixture;renderForecast();header()}}catch{}
- const base=get('/api/gameweeks',round).then(data=>{
+ const base=get('./api/gameweeks',round).then(data=>{
   const found=data.matches?.find(f=>f.home===names.home&&f.away===names.away&&f.date===q.get('date'));
   if(!found&&!fixture.home)throw Error();if(found)fixture=found;renderForecast();renderDetails()
  }).catch(()=>{if(!fixture.home)$('forecast').textContent='Forecast unavailable for this fixture.'});
  const enriched=(async()=>{
   try{
-   detail=await get('/api/match/primary',q);renderDetails();renderMedia();
+   detail=await get('./api/match/primary',q);renderDetails();renderMedia();
    $('match-note').textContent='Checking remaining team sheets and match details…';
   }catch{/* The full response can still supply archive or secondary provider data. */}
   try{
-   detail=await get('/api/match',q);loadingSheets=false;renderDetails();renderMedia();
+   detail=await get('./api/match',q);loadingSheets=false;renderDetails();renderMedia();
    $('match-note').textContent=detail.event_id||detail.stadium||detail.lineups?.home||detail.predicted_lineups?.home?'':'Limited provider coverage for this fixture.';
   }catch{loadingSheets=false;renderDetails();$('match-note').textContent='Additional match data is unavailable.'}
  })();
- const mentions=get('/api/media',q).then(data=>{coverage=data}).catch(()=>{coverage.articles_unavailable=coverage.social_unavailable=true}).finally(()=>{coverage.loaded=true;renderMedia()});
+ const mentions=get('./api/media',q).then(data=>{coverage=data}).catch(()=>{coverage.articles_unavailable=coverage.social_unavailable=true}).finally(()=>{coverage.loaded=true;renderMedia()});
  await Promise.all([base,enriched,mentions]);
 }
 if(names.home&&names.away&&q.get('date')&&q.get('week'))start();else{document.querySelector('main').replaceChildren(node('h1','Fixture unavailable'),Object.assign(node('a','Browse gameweeks'),{href:'/'}))}

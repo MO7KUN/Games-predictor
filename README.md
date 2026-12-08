@@ -21,6 +21,10 @@ Run `python app.py` and open http://127.0.0.1:8000. Choose a competition, season
 
 For the terminal, run `python predictor.py upcoming --league "La Liga" --matchweeks 1`. Both interfaces use the same model. Fixtures start tomorrow to avoid ambiguous same-day kickoff times. History includes completed results through two days before today, ensuring the three-day buffer for the earliest fixture. Later fixtures in the window use the same information available today. New clubs start at 1500 Elo. Running the app requires Internet access to raw.githubusercontent.com.
 
+### Hosting the web app
+
+Serve the site through the Python app, not a static HTML-only host: fixtures and match details use its `/api/` routes. If you publish it behind a reverse proxy at a URL such as `/games/`, redirect `/games` to `/games/` and strip the `/games` prefix when forwarding requests to Python. Styles, scripts, navigation and API requests stay under the public prefix.
+
 ## Historical evaluation and replay
 
 ```bash

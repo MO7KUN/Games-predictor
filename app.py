@@ -30,10 +30,12 @@ def weeks(league, season, week, refresh):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send_body(self, status, content_type, body):
+    def send_body(self, status, content_type, body, *, revalidate=False):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if revalidate:
+            self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(body)
 
@@ -41,7 +43,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         assets = {"/scoreboard.css": "text/css", "/score-ui.js": "text/javascript", "/ML-Monogram.svg": "image/svg+xml"}
         if url.path in assets:
-            self.send_body(200, assets[url.path], Path(__file__).with_name(url.path[1:]).read_bytes())
+            self.send_body(200, assets[url.path], Path(__file__).with_name(url.path[1:]).read_bytes(),
+                           revalidate=True)
             return
         params = parse_qs(url.query)
         pages = {"/match": "match.html", "/match-centre": "index.html", "/past-games": "index.html"}

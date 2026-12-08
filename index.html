@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Games predictor · Gameweeks</title>
-<link rel="stylesheet" href="/scoreboard.css"><script src="/score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="/"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell board"><aside class="rail panel" aria-label="Choose a competition"><h2>Competitions</h2><div id="rail"></div></aside><div><section class="hero"><i class="pitch" aria-hidden="true"></i><p class="eyebrow">Match centre</p><h1 id="competition-title">La Liga</h1></section>
+<link rel="stylesheet" href="./scoreboard.css"><script src="./score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="./"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell board"><aside class="rail panel" aria-label="Choose a competition"><h2>Competitions</h2><div id="rail"></div></aside><div><section class="hero"><i class="pitch" aria-hidden="true"></i><p class="eyebrow">Match centre</p><h1 id="competition-title">La Liga</h1></section>
 <div class="controls"><label class="mobile-league">Competition<select id="league"><optgroup label="Domestic leagues"><option>La Liga</option><option>Premier League</option><option>Serie A</option><option>Bundesliga</option><option>Ligue 1</option></optgroup><optgroup label="International club competitions"><option>UEFA Champions League</option><option>UEFA Europa League</option><option>UEFA Conference League</option></optgroup><optgroup label="National team tournaments"><option>UEFA Nations League</option><option>UEFA EURO</option><option>FIFA World Cup</option><option>AFCON</option></optgroup><optgroup label="Domestic cups"><option>FA Cup</option><option>Carabao Cup</option><option>Copa del Rey</option><option>Coppa Italia</option><option>Coupe de France</option></optgroup></select></label>
 <label>Season / edition<select id="season"></select></label><label>Gameweek / round<select id="week"></select></label>
 <label>Game<select id="game"></select></label></div><p role="status" id="status"></p>
-<section class="panel fixtures" id="matches" aria-label="Fixtures"></section><footer class="note">Predictions for regulation time · Home / Draw / Away</footer></div></main><footer class="site-footer"><img src="/ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer>
+<section class="panel fixtures" id="matches" aria-label="Fixtures"></section><footer class="note">Predictions for regulation time · Home / Draw / Away</footer></div></main><footer class="site-footer"><img src="./ML-Monogram.svg" alt="ML monogram" width="44" height="44"><span>© 2026 Mohamed Laaribi. All rights reserved.</span></footer>
 <script>
 const el=id=>document.getElementById(id);
 const initial=new URLSearchParams(location.search);
@@ -25,7 +25,7 @@ for(const group of el('league').children){
 }
 function matchLink(f){
  const params=new URLSearchParams({league:el('league').value,season:el('season').value,week:el('week').value,date:f.date,home:f.home,away:f.away});
- const link=document.createElement('a');link.className='fixture';link.href='/match?'+params;
+ const link=document.createElement('a');link.className='fixture';link.href='./match?'+params;
  link.addEventListener('click',()=>{try{sessionStorage.setItem('selectedFixture',JSON.stringify({query:params.toString(),fixture:f,at:Date.now()}))}catch{}});
  const score=f.final_score||f.score,clock=document.createElement('span'),pair=document.createElement('div');
  clock.className='clock';clock.textContent=score?'FT':f.date<new Date().toISOString().slice(0,10)?'Result pending':f.kickoff?new Date(f.kickoff).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'Scheduled';
@@ -59,7 +59,7 @@ async function load(level){
  el('competition-title').replaceChildren(competitionMark(el('league').value),el('league').value);
  for(const button of el('rail').querySelectorAll('button'))button.setAttribute('aria-pressed',button.value===el('league').value);
  const id=++version,q=new URLSearchParams({league:el('league').value});let note='';
- async function get(){const response=await fetch('/api/gameweeks?'+q);if(!response.ok)throw Error('Could not load gameweeks.');return response.json()}
+ async function get(){const response=await fetch('./api/gameweeks?'+q);if(!response.ok)throw Error('Could not load gameweeks.');return response.json()}
  matches=[];options('game',[]);render();el('status').textContent='Loading gameweeks…';
  try{
   if(level===0){options('season',[]);options('week',[]);const data=await get();if(id!==version)return;options('season',data.seasons,initial.get('season')||data.default);note=data.notice}
