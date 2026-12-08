@@ -23,7 +23,7 @@ For the terminal, run `python predictor.py upcoming --league "La Liga" --matchwe
 
 ### Hosting the web app
 
-Serve the site through the Python app, not a static HTML-only host: fixtures and match details use its `/api/` routes. If you publish it behind a reverse proxy at a URL such as `/games/`, redirect `/games` to `/games/` and strip the `/games` prefix when forwarding requests to Python. Styles, scripts, navigation and API requests stay under the public prefix.
+[The public GitHub Pages site](https://mohamedlaaribi.me/Games-predictor/) serves the landing page and browsable match archive from the bundled CSV files, plus dated schedule snapshots for La Liga and the UEFA Champions League. Archive rounds use their recorded stage where available, otherwise calendar weeks. For live fixtures, forecasts and detailed match data, use the Python app: GitHub Pages does not run its `/api/` routes. If you publish it behind a reverse proxy at a URL such as `/games/`, redirect `/games` to `/games/` and strip the `/games` prefix when forwarding requests to Python. Styles, scripts, navigation and API requests stay under the public prefix.
 
 ## Historical evaluation and replay
 

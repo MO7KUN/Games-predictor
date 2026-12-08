@@ -41,16 +41,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        assets = {"/scoreboard.css": "text/css", "/score-ui.js": "text/javascript", "/ML-Monogram.svg": "image/svg+xml"}
+        assets = {"/scoreboard.css": "text/css", "/score-ui.js": "text/javascript", "/gameweeks-client.js": "text/javascript", "/ML-Monogram.svg": "image/svg+xml"}
         if url.path in assets:
             self.send_body(200, assets[url.path], Path(__file__).with_name(url.path[1:]).read_bytes(),
                            revalidate=True)
             return
         params = parse_qs(url.query)
-        pages = {"/match": "match.html", "/match-centre": "index.html", "/past-games": "index.html"}
+        pages = {
+            "/index.html": "index.html", "/landing.html": "index.html",
+            "/match": "match.html", "/match.html": "match.html",
+            "/match-centre": "match-centre.html", "/match-centre.html": "match-centre.html",
+            "/past-games": "match-centre.html",
+        }
         if url.path == "/":
             has_round = any(key in params for key in ("league", "season", "week"))
-            pages["/"] = "index.html" if has_round else "landing.html"
+            pages["/"] = "match-centre.html" if has_round else "index.html"
         if url.path in pages:
             page = Path(__file__).with_name(pages[url.path])
             self.send_body(200, "text/html; charset=utf-8", page.read_bytes())

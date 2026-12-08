@@ -40,17 +40,23 @@ class DeploymentAssetsTests(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .05}, daemon=True)
             thread.start()
             try:
-                for route in ("/", "/?league=La+Liga", "/match-centre", "/past-games", "/match"):
+                for route in ("/", "/index.html", "/landing.html", "/?league=La+Liga", "/match-centre",
+                              "/match-centre.html", "/past-games", "/match", "/match.html"):
                     with self.subTest(route=route):
                         url = prefix + route
                         status, _, _, body = request(url)
                         self.assertEqual(status, 200)
                         page = body.decode()
-                        for filename, mime, marker in (
+                        for target in re.findall(r'href="(\./(?:match-centre|match)\.html)"', page):
+                            self.assertEqual(request(urljoin(url, target))[0], 200)
+                        assets = [
                             ("scoreboard.css", "text/css", b"--charcoal"),
                             ("score-ui.js", "text/javascript", b"competitionLogos"),
                             ("ML-Monogram.svg", "image/svg+xml", b"<svg"),
-                        ):
+                        ]
+                        if "gameweeks-client.js" in page:
+                            assets.append(("gameweeks-client.js", "text/javascript", b"gameweekData"))
+                        for filename, mime, marker in assets:
                             pattern = r'(?:href|src)="([^"]*' + re.escape(filename) + r'(?:\?[^"]*)?)"'
                             asset = re.search(pattern, page)
                             self.assertIsNotNone(asset, filename)

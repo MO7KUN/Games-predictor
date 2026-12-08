@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Match details · Games predictor</title>
-<link rel="stylesheet" href="./scoreboard.css"><script src="./score-ui.js"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="./"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell">
-<a class="back" id="back" href="./match-centre">All games in this round</a>
+<link rel="stylesheet" href="./scoreboard.css?v=9617f5a469"><script src="./score-ui.js"></script><script src="./gameweeks-client.js?v=20261208"></script></head><body><header class="top"><div class="top-inner"><a class="brand" href="./"><i aria-hidden="true"></i>Games predictor</a><span class="sport">Football</span></div></header><main class="shell">
+<a class="back" id="back" href="./match-centre.html">All games in this round</a>
 <section class="hero match-hero"><i class="pitch" aria-hidden="true"></i><p class="eyebrow" id="round"></p><h1 id="title">Match details</h1>
 <p id="score"></p><p id="when"></p><p id="venue"></p></section>
 <section class="forecast"><h2>Pre-match prediction</h2><div id="forecast" role="status">Loading forecast…</div></section>
@@ -111,11 +111,11 @@ function renderMedia(){
 }
 async function get(path,params){const res=await fetch(path+'?'+params);if(!res.ok)throw Error();return res.json()}
 async function start(){
- $('back').href='./match-centre?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
+ $('back').href='./match-centre.html?'+round;$('round').replaceChildren(competitionMark(q.get('league')),[...round.values()].join(' · '));
  $('title').textContent=names.home+' vs '+names.away;document.title=$('title').textContent+' · Games predictor';
  renderDetails();renderMedia();
  try{const saved=JSON.parse(sessionStorage.getItem('selectedFixture'));if(saved?.query===q.toString()&&Date.now()-saved.at<300000){fixture=saved.fixture;renderForecast();header()}}catch{}
- const base=get('./api/gameweeks',round).then(data=>{
+ const base=gameweekData(round).then(data=>{
   const found=data.matches?.find(f=>f.home===names.home&&f.away===names.away&&f.date===q.get('date'));
   if(!found&&!fixture.home)throw Error();if(found)fixture=found;renderForecast();renderDetails()
  }).catch(()=>{if(!fixture.home)$('forecast').textContent='Forecast unavailable for this fixture.'});
@@ -132,5 +132,5 @@ async function start(){
  const mentions=get('./api/media',q).then(data=>{coverage=data}).catch(()=>{coverage.articles_unavailable=coverage.social_unavailable=true}).finally(()=>{coverage.loaded=true;renderMedia()});
  await Promise.all([base,enriched,mentions]);
 }
-if(names.home&&names.away&&q.get('date')&&q.get('week'))start();else{document.querySelector('main').replaceChildren(node('h1','Fixture unavailable'),Object.assign(node('a','Browse gameweeks'),{href:'/'}))}
+if(names.home&&names.away&&q.get('date')&&q.get('week'))start();else{document.querySelector('main').replaceChildren(node('h1','Fixture unavailable'),Object.assign(node('a','Browse gameweeks'),{href:'./match-centre.html'}))}
 </script></body></html>
